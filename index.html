@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat translator</title>
+<meta name="claude:search" content="A playful cat translator phone app: it listens through the microphone for your cat's meow, purr, chirp or hiss, measures the sound's length, pitch and shape, and can read body language like ears, eyes, tail and posture from the camera, then shows a likely meaning in a speech bubble. You can correct it so it learns your own cat. Orange and charcoal, like a ginger cat; also called a meow decoder or pet sound analyzer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a1412);--ink:light-dark(#241c26,#f6ece4);--soft:light-dark(#6b5f6e,#bfb0a6);
+--hero:light-dark(#ff7a1a,#8a3a0c);--heroink:light-dark(#241c26,#fff1e6);
+--cat:#2b2230;--catlit:#4a3d52;--pink:#ff4f8b;--panel:light-dark(#fff4ea,#271d19);--line:light-dark(#f0dccb,#3d2c25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.bubble{font-family:Fredoka,Nunito,system-ui,sans-serif;font-weight:600;line-height:1.05}
+h1{font-size:clamp(32px,5vw,48px);margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin:0 0 14px}
+h3{font-size:20px;margin:0 0 8px}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--hero);color:var(--heroink)}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.top label{display:flex;gap:10px;align-items:center;font-weight:700}
+input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--cat);background:#fff;color:#241c26;width:12em}
+.stage{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.scene{position:relative;padding-top:8px}
+.bubble{position:relative;z-index:1;background:#fff;color:#241c26;border-radius:28px;padding:22px 26px;font-size:clamp(22px,3vw,32px);font-weight:500;box-shadow:0 6px 0 rgba(0,0,0,.18);margin:0 0 26px 18%;min-height:3.2em}
+.bubble::after{content:"";position:absolute;left:28%;bottom:-22px;border:14px solid transparent;border-top:18px solid #fff;border-bottom:0}
+.bubble small{display:block;font:600 14px/1.4 Nunito,sans-serif;color:#6b5f6e;margin-top:10px}
+svg.cat{display:block;width:min(100%,360px);height:auto;margin:0 auto}
+.tail{transform-origin:212px 288px;animation:sway 3.2s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(9deg)}}
+.mouth{transition:ry .12s}
+.talk .mouth{animation:talk .28s ease-in-out infinite alternate}
+@keyframes talk{to{ry:7px}}
+@media(prefers-reduced-motion:reduce){.tail,.talk .mouth{animation:none}}
+.ctl{background:var(--bg);color:var(--ink);border-radius:24px;padding:clamp(18px,3vw,28px);box-shadow:0 8px 0 rgba(0,0,0,.15)}
+.drop{display:block;border:3px dashed var(--line);border-radius:18px;padding:22px;text-align:center;cursor:pointer;background:var(--panel)}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--hero)}
+.drop strong{display:block;font:600 20px Fredoka,sans-serif}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop span{color:var(--soft);font-size:15px}
+.listen{width:100%;min-height:64px;font:600 22px Fredoka,sans-serif;background:var(--cat);color:#fff;border-color:var(--cat)}
+.listen[aria-pressed=true]{background:var(--pink);border-color:var(--pink)}
+.meter{height:10px;border-radius:5px;background:var(--panel);margin-top:12px;overflow:hidden}
+#lvl{height:100%;width:0;background:var(--hero);border-radius:5px}
+#lvl.hot{background:var(--pink)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;margin-top:6px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--pink)}
+details{margin-top:6px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.ears .ear{transform-origin:150px 80px;animation:perk 1.6s ease-in-out infinite}
+@keyframes perk{50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.ears .ear{animation:none}}
+.scene video{display:block;width:100%;height:min(40vh,420px);object-fit:cover;border-radius:24px;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.looking{position:absolute;left:12px;bottom:12px;margin:0;background:var(--cat);color:#fff;border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
+.fld{display:grid;gap:4px;font-weight:700;margin-top:10px}
+.fld input,.fld select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.cuelist{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0}
+.cuelist dt{font-weight:700}.cuelist dd{margin:0}
+#shot{display:block;width:100%;border-radius:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{font:700 15px Nunito,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--hero)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+button[aria-pressed=true]{background:var(--cat);color:#fff;border-color:var(--cat)}
+button.main{background:var(--cat);color:#fff;border-color:var(--cat)}
+.lab{font-weight:700;margin:18px 0 2px}
+.note{color:var(--soft);font-size:14px;margin:6px 0 0}
+.hero .note{color:inherit;opacity:.85}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;gap:10px;align-items:center}
+.bar b{font-weight:700}.bar i{font-style:normal;color:var(--soft);font-size:14px;display:block;line-height:1.2}
+.track{height:18px;background:var(--panel);border-radius:9px;overflow:hidden}
+.fill{height:100%;background:var(--soft);border-radius:9px}
+.bar.top1 .fill{background:var(--hero)}
+.bar.top1 b{color:var(--ink)}
+.pct{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+canvas{display:block;width:100%;height:180px;background:var(--panel);border-radius:16px}
+ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
+.alt{background:var(--panel)}
+.teach .row button{background:var(--bg)}
+.big{font:600 clamp(36px,5vw,52px)/1 Fredoka,sans-serif;color:var(--hero)}
+:root[data-theme=dark] .big{color:#ff9a4d}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:#ff9a4d}}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hist li{background:var(--bg);border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}
+.hist em{font-style:normal;color:var(--soft);font-size:14px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
+.how p{margin:0}
+.warn{color:var(--pink);font-weight:700}
+@media(max-width:760px){.stage,.grid{grid-template-columns:minmax(0,1fr)}.bubble{margin-left:4%}svg.cat{width:min(70%,280px)}}
+@media(max-width:420px){.bar{grid-template-columns:7.5em minmax(0,1fr) 2.8em}}
+</style>
+</head>
+<body>
+<section class="band hero">
+ <div class="wrap">
+  <div class="top">
+   <h1>Cat translator</h1>
+   <label for="catName">Cat’s name <input type="text" id="catName" placeholder="e.g. Miso" autocomplete="off"></label>
+  </div>
+  <div class="stage">
+   <div class="scene" id="scene">
+    <div class="bubble" id="bubble" aria-live="polite">Listening…<small id="bubbleSub">Drop in a recording of your cat.</small></div>
+    <svg class="cat" viewBox="0 0 300 320" role="img" aria-label="A drawing of a sitting cat">
+     <ellipse cx="150" cy="304" rx="112" ry="13" fill="rgba(0,0,0,.2)"/>
+     <path class="tail" d="M206 290 C 290 296, 296 210, 252 176" stroke="var(--cat)" stroke-width="22" stroke-linecap="round" fill="none"/>
+     <path d="M88 300 C 66 232, 92 160, 150 150 C 208 160, 234 232, 212 300 Z" fill="var(--cat)"/>
+     <path d="M96 290 C 80 236, 100 172, 150 162" stroke="var(--catlit)" stroke-width="5" fill="none" stroke-linecap="round"/>
+     <ellipse cx="150" cy="232" rx="30" ry="52" fill="#3a2f40"/>
+     <ellipse cx="118" cy="298" rx="22" ry="10" fill="#3a2f40"/><ellipse cx="182" cy="298" rx="22" ry="10" fill="#3a2f40"/>
+     <g class="ear"><polygon points="90,96 96,26 142,70" fill="var(--cat)"/><polygon points="210,96 204,26 158,70" fill="var(--cat)"/>
+     <polygon points="100,82 103,44 128,70" fill="#e86a92"/><polygon points="200,82 197,44 172,70" fill="#e86a92"/></g>
+     <ellipse cx="150" cy="120" rx="70" ry="58" fill="var(--cat)"/>
+     <path d="M88 108 C 92 80, 116 66, 146 63" stroke="var(--catlit)" stroke-width="5" fill="none" stroke-linecap="round"/>
+     <ellipse cx="123" cy="116" rx="12" ry="15" fill="#ffd23f"/><ellipse cx="177" cy="116" rx="12" ry="15" fill="#ffd23f"/>
+     <ellipse cx="123" cy="117" rx="4" ry="12" fill="#111"/><ellipse cx="177" cy="117" rx="4" ry="12" fill="#111"/>
+     <circle cx="127" cy="110" r="3" fill="#fff"/><circle cx="181" cy="110" r="3" fill="#fff"/>
+     <ellipse class="mouth" cx="150" cy="152" rx="8" ry="0" fill="#b23a5e"/>
+     <path d="M143 136 L157 136 L150 144 Z" fill="var(--pink)"/>
+     <path d="M150 144 Q 144 152 136 148 M150 144 Q 156 152 164 148" stroke="#8c7d92" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+     <path d="M112 140 L66 132 M112 146 L64 150 M188 140 L234 132 M188 146 L236 150" stroke="#cfc4d4" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <video id="cam" playsinline muted hidden></video>
+    <p class="looking" id="looking" hidden>Claude is reading body language…</p>
+   </div>
+   <div class="ctl">
+    <button type="button" class="listen" id="listen" aria-pressed="false">Start listening</button>
+    <div class="meter" aria-hidden="true"><div id="lvl"></div></div>
+    <p class="note" id="liveMsg">Hold your phone near your cat. Each sound is translated as soon as it ends.</p>
+    <label class="chk" for="useCam"><input type="checkbox" id="useCam" checked> Use the camera to read body language</label>
+    <label class="chk" for="autoSpeak"><input type="checkbox" id="autoSpeak"> Say each translation out loud</label>
+    <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
+    <details id="keyBox"><summary id="keySum">Set up body language reading</summary>
+     <p class="note" style="margin-top:0">Body language is read by Claude, using your own Anthropic API key. Get one at console.anthropic.com under API keys. It’s kept only in this browser on this phone and sent only to Anthropic.</p>
+     <label class="fld" for="apiKey">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>
+     <label class="fld" for="model">Model<select id="model"><option value="claude-opus-5-5">Opus 5.5 · most accurate · ~1–2¢ a look</option><option value="claude-haiku-5-5">Haiku 5.5 · cheapest · under 0.1¢ a look</option></select></label>
+     <div class="row"><button type="button" class="main" id="saveKey">Save</button><button type="button" id="clearKey">Remove key</button></div>
+     <p class="note" id="keyMsg"></p>
+    </details>
+    <details id="more"><summary>Or add a recording</summary>
+    <label class="drop" id="drop" for="file">
+     <input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.webm,.mp4,.aac">
+     <strong>Drop a recording here</strong>
+     <span>or tap to choose an audio or video file.</span>
+    </label>
+    </details>
+    <div class="row">
+     <button type="button" class="main" id="play" disabled>Play sound</button>
+     <button type="button" id="speak" hidden>Hear translation</button>
+    </div>
+    <p class="lab">Where is your cat right now?</p>
+    <div class="row" id="ctx"></div>
+    <p class="lab">No recording handy? Try a sample</p>
+    <div class="row" id="samples"></div>
+    <p class="note" id="status"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap grid">
+  <div>
+   <h2 id="meanTitle">What it probably means</h2>
+   <div class="bars" id="bars"></div>
+   <p class="note" id="basis"></p>
+  </div>
+  <div>
+   <h2>What the sound looked like</h2>
+   <canvas id="cv" aria-label="Loudness and pitch of the sound over time"></canvas>
+   <ul class="cues" id="cues"></ul>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="bodyBand">
+ <div class="wrap grid">
+  <div>
+   <h2 id="bodyTitle">Body language</h2>
+   <p id="bodyReason" style="margin:0 0 12px">Turn on the camera and add your API key, and Claude will read your cat’s ears, eyes, tail and posture each time it makes a sound.</p>
+   <dl class="cuelist" id="bodyCues"></dl>
+  </div>
+  <div><img id="shot" alt="The camera frame Claude looked at" hidden></div>
+ </div>
+</section>
+
+<section class="band alt teach">
+ <div class="wrap grid">
+  <div>
+   <h2>Teach it your cat</h2>
+   <p style="margin:0">Each cat develops its own meows for its own people. Tell the translator what <span class="nm">your cat</span> actually wanted, and it’ll weigh those examples more as you add them.</p>
+   <div class="row" id="teach"></div>
+   <p class="note" id="teachMsg"></p>
+  </div>
+  <div>
+   <p style="margin:0"><span class="big" id="count">0</span> sounds learned from <span class="nm">your cat</span></p>
+   <div class="bars" id="learned" style="margin-top:14px"></div>
+   <div class="row"><button type="button" id="forget" hidden>Forget all learned sounds</button></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap grid">
+  <div>
+   <h2>Recent translations</h2>
+   <ul class="hist" id="hist"></ul>
+  </div>
+  <div>
+   <h2>How it works, honestly</h2>
+   <div class="how">
+    <p>While listening, it waits for a sound louder than the room, records until things go quiet, then reads it. It works best somewhere quiet, because voices and the TV can set it off too. Nothing is uploaded: the sound is analysed on your phone.</p>
+    <p>It measures each call’s length, how many calls there are, the pitch and whether it rises or falls, and how noisy or rumbly the sound is.</p>
+    <p>Research on cat calls has found that rising meows tend to come with friendly requests and falling ones with stress. Repeats mean “I’m not giving up,” and chirps often go with excitement about prey. These are tendencies, not rules.</p>
+    <p>Purring usually means comfort, but cats also purr when they’re hurt or scared. If your cat seems unwell, talk to a vet. This app is for fun and isn’t a health tool.</p>
+    <p>The meanings in the speech bubble are playful guesses. The bars show how well the sound matches each kind of call, and what you know about your own cat beats any app.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CATS=[
+ {id:'hello',name:'Greeting',gist:'Hello, I see you'},
+ {id:'want',name:'Request',gist:'I want something'},
+ {id:'insist',name:'Insisting',gist:'Repeating until you act'},
+ {id:'unhappy',name:'Complaint',gist:'Unhappy or uneasy'},
+ {id:'purr',name:'Purr',gist:'Settled, or soothing itself'},
+ {id:'chirp',name:'Chirp or trill',gist:'Excited, come look'},
+ {id:'hiss',name:'Hiss',gist:'Back off'}];
+const CTX=[{id:'food',name:'Near the food bowl'},{id:'door',name:'At a closed door'},{id:'pet',name:'Being petted'},{id:'window',name:'At the window'},{id:'home',name:'You just got home'},{id:'night',name:'Late at night'},{id:'stress',name:'Vet, stranger or other pet'}];
+const BOOST={food:{want:2.2,insist:1.6},door:{want:2,insist:1.5},pet:{purr:2.2,hello:1.2,hiss:.7},window:{chirp:2.5},home:{hello:2,want:1.3,chirp:1.3},night:{insist:1.6,unhappy:1.4,want:1.2},stress:{hiss:2,unhappy:2,purr:.8}};
+const LINES={
+ hello:{any:['Oh, it’s you. Hello.','Hi. I noticed you.','There you are.'],home:['You’re back! Where have you been?'],pet:['Hello. Yes, that’s the spot.']},
+ want:{any:['I’d like something, please. You know what.','Could you help me with something? Now?'],food:['The bowl. It’s empty. Look at it.','Dinner, please. I’ve been very patient.'],door:['Open this, please. I need to be on the other side.'],night:['I need something, and you’re the only one awake. Ish.']},
+ insist:{any:['Hey. Hey. HEY. Are you listening?','I’ll keep saying this until you do the thing.'],food:['Food. Food. Food. Still food.'],door:['Door. Door. Door, please.'],night:['It’s 3 a.m. and I have concerns.']},
+ unhappy:{any:['I’m not happy about this.','Something’s wrong and I want you to know.'],stress:['I don’t like this place. Take me home.'],door:['Why is this door closed? I object.'],night:['I’m lonely out here in the dark.']},
+ purr:{any:['All is well. Carry on.','I’m comfortable right now.'],pet:['Yes. Exactly like that. Don’t stop.'],stress:['I’m calming myself down. Stay close.']},
+ chirp:{any:['Ooh! Look! Come see!','Follow me, I want to show you something.'],window:['Bird. BIRD. I could catch that. Probably.'],home:['Hello hello! You’re home!']},
+ hiss:{any:['Back off. I mean it.','Too close. Give me space.'],stress:['I don’t know you and I don’t like this.'],pet:['That’s enough touching now.']}};
+const SAMPLES=[{id:'rise',name:'Rising meow'},{id:'short',name:'Short meow'},{id:'repeat',name:'Repeated meows'},{id:'yowl',name:'Low yowl'},{id:'purr',name:'Purr'},{id:'chirp',name:'Chirp'},{id:'hiss',name:'Hiss'}];
+
+const ctx=new Set();let ac=null,cur=null,curBuf=null,curName='',examples=[],hist=[],db=null,uid=null,loaded=false,tts=null,lastLine='';
+
+const audio=()=>ac||(ac=new (window.AudioContext||window.webkitAudioContext)());
+const catName=()=>$('#catName').value.trim()||'your cat';
+const setNames=()=>document.querySelectorAll('.nm').forEach(e=>e.textContent=catName());
+const status=t=>$('#status').textContent=t;
+
+/* ---------- sound analysis ---------- */
+function analyze(buf){
+ const sr=buf.sampleRate,C=buf.numberOfChannels,len=Math.min(buf.length,Math.round(sr*20));
+ const x=new Float32Array(len);
+ for(let c=0;c<C;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)x[i]+=d[i]/C}
+ let pk=0;for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(x[i]));
+ if(pk<1e-4)return null;
+ for(let i=0;i<len;i++)x[i]/=pk;
+ const a=1-Math.exp(-2*Math.PI*200/sr),lp=new Float32Array(len);
+ let y=0;for(let i=0;i<len;i++){y+=a*(x[i]-y);lp[i]=y}
+ const f=Math.max(1,Math.round(sr/11025)),sr2=sr/f,len2=Math.floor(len/f),xd=new Float32Array(len2);
+ for(let i=0;i<len2;i++){let s=0;for(let j=0;j<f;j++){const k=i*f+j;s+=x[k]-lp[k]}xd[i]=s/f}
+ const hop=0.01,win=0.04,H=Math.round(sr*hop),N=Math.round(sr*win),fr=[];
+ for(let s=0;s+N<=len;s+=H){
+  let e=0,el=0,ed=0,z=0;
+  for(let i=s;i<s+N;i++){const v=x[i];e+=v*v;el+=lp[i]*lp[i];if(i>s){const d=v-x[i-1];ed+=d*d;if((v>=0)!==(x[i-1]>=0))z++}}
+  fr.push({t:s/sr,rms:Math.sqrt(e/N),e,el,ed,z:z/N,f0:0});
+ }
+ if(!fr.length)return null;
+ let mx=0;for(const q of fr)mx=Math.max(mx,q.rms);
+ const thr=Math.max(mx*0.15,0.01);
+ const N2=Math.round(sr2*win),lo=Math.floor(sr2/1600),hi=Math.ceil(sr2/220);
+ for(const q of fr){
+  if(q.rms<thr)continue;
+  const s=Math.round(q.t*sr2);if(s+N2+hi+1>len2)continue;
+  let r0=0;for(let i=0;i<N2;i++)r0+=xd[s+i]*xd[s+i];
+  const r=[];
+  for(let L=lo-1;L<=hi+1;L++){let c=0,e2=0;for(let i=0;i<N2;i++){const w=xd[s+i+L];c+=xd[s+i]*w;e2+=w*w}r[L]=c/Math.sqrt(r0*e2+1e-12)}
+  let best=0;const peaks=[];
+  for(let L=lo;L<=hi;L++)if(r[L]>r[L-1]&&r[L]>=r[L+1]){peaks.push(L);best=Math.max(best,r[L])}
+  const bl=peaks.find(L=>r[L]>=0.9*best);
+  if(bl===undefined||r[bl]<0.6)continue;
+  const p1=r[bl-1],p2=r[bl],p3=r[bl+1],dn=p1-2*p2+p3;
+  q.f0=sr2/(dn?bl+0.5*(p1-p3)/dn:bl);
+ }
+ const act=fr.map(q=>q.rms>=thr),segs=[];
+ let st=-1,gap=0;
+ for(let i=0;i<=fr.length;i++){
+  const on=i<fr.length&&act[i];
+  if(on){if(st<0)st=i;gap=0}
+  else if(st>=0){gap++;if(gap>8||i===fr.length){const en=i-gap;if((en-st+1)*hop>=0.06)segs.push([st,en]);st=-1;gap=0}}
+ }
+ if(!segs.length)return null;
+ let T=0,E=0,El=0,Ed=0,Z=0,cnt=0;const f0s=[];
+ for(const [s0,e0] of segs){T+=(e0-s0+1)*hop;for(let i=s0;i<=e0;i++){const q=fr[i];E+=q.e;El+=q.el;Ed+=q.ed;Z+=q.z;cnt++;if(q.f0)f0s.push(q.f0)}}
+ const med=v=>{if(!v.length)return 0;const s=[...v].sort((p,q)=>p-q);return s[Math.floor(s.length/2)]};
+ const third=Math.max(1,Math.floor(f0s.length/3));
+ const vr=f0s.length/cnt,f0=med(f0s);
+ const slope=f0s.length>=4?12*Math.log2(med(f0s.slice(-third))/med(f0s.slice(0,third))):0;
+ return {T,n:segs.length,d:T/segs.length,f0,slope,vr,zcr:Z/cnt,hf:Ed/(2*E+1e-12),low:El/(E+1e-12),fr,thr,segs,dur:len/sr};
+}
+const softmax=o=>{const m=Math.max(...Object.values(o)),r={};let s=0;for(const k in o){r[k]=Math.exp(o[k]-m);s+=r[k]}for(const k in r)r[k]/=s;return r};
+function heuristic(a){
+ const {T,n,d,f0,slope,vr,zcr,hf,low}=a;
+ const base=3*vr-1.5-4*Math.max(0,low-0.35)-4*Math.max(0,hf-0.3);
+ return softmax({
+  hello:base+(d>=0.15&&d<=0.6?2:-1)+(n===1?1:n===2?0:-1.5)-Math.abs(slope)/6,
+  want:base+(d>0.5&&d<1.7?2:-0.5)+(slope>1.5?1.5:slope>-1?0.5:0)+(n<=2?0.5:-0.5),
+  insist:base+(n>=3?3:n===2?1:-2),
+  unhappy:base+(d>1.2?2:-1)+(slope<-2?1.5:0)+(f0&&f0<480?1:0),
+  purr:7*(low-0.35)+(T>1.2?1:-1)-3*vr,
+  chirp:base+(d<0.28?2.2:-1.5)+(f0>700?1:0)+(slope>2?0.8:0),
+  hiss:8*(hf-0.3)+10*(zcr-0.2)-4*vr-3*low});
+}
+const vec=a=>[Math.log(a.T+0.05),a.n/3,(a.f0||300)/800,a.slope/6,a.vr,Math.min(a.hf,1.5),a.low,Math.log(a.d+0.05)];
+function knn(v){
+ const ds=examples.map(e=>({l:e.label,d:Math.hypot(...v.map((x,i)=>x-e.feat[i]))})).sort((p,q)=>p.d-q.d).slice(0,5);
+ const o={};CATS.forEach(c=>o[c.id]=0.02);let s=0;
+ for(const e of ds){const w=1/(e.d+0.15);o[e.l]=(o[e.l]||0)+w}
+ for(const k in o)s+=o[k];for(const k in o)o[k]/=s;return o;
+}
+function interpret(a){
+ let p=heuristic(a),w=0;
+ if(examples.length>=3){w=Math.min(examples.length/12,0.75);const k=knn(vec(a));for(const c in p)p[c]=(1-w)*p[c]+w*k[c]}
+ for(const c of ctx)for(const k in BOOST[c])p[k]*=BOOST[c][k];
+ let s=0;for(const k in p)s+=p[k];for(const k in p)p[k]/=s;
+ return {p,w};
+}
+function lineFor(id){
+ const L=LINES[id],opts=[];for(const c of ctx)if(L[c])opts.push(...L[c]);
+ const pool=opts.length?opts:L.any;let t=pool[Math.floor(Math.random()*pool.length)];
+ if(pool.length>1&&t===lastLine)t=pool[(pool.indexOf(t)+1)%pool.length];
+ return lastLine=t;
+}
+
+/* ---------- rendering ---------- */
+function show(){
+ if(!cur){$('#bars').innerHTML='';return}
+ const {a,res}=cur,ranked=CATS.map(c=>({...c,v:res.p[c.id]})).sort((p,q)=>q.v-p.v),top=ranked[0];
+ if(!cur.line||cur.top!==top.id){cur.top=top.id;cur.line=lineFor(top.id)}
+ $('#bubble').firstChild.textContent=cur.line;
+ $('#bubbleSub').textContent=`${top.name}: ${top.gist} · ${Math.round(top.v*100)}% match`;
+ $('#meanTitle').textContent=`Most likely: ${top.name.toLowerCase()}`;
+ $('#bars').innerHTML=ranked.map((c,i)=>`<div class="bar${i?'':' top1'}"><div><b>${c.name}</b><i>${c.gist}</i></div><div class="track"><div class="fill" style="width:${(c.v*100).toFixed(1)}%"></div></div><span class="pct">${Math.round(c.v*100)}%</span></div>`).join('');
+ $('#basis').textContent=(res.w?`Blends the sound’s shape with ${examples.length} sounds you’ve labelled for ${catName()}.`:'Based on the sound’s shape alone. Label a few sounds below to personalise it.')+(ctx.size?` Adjusted for: ${[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')}.`:'');
+ const cues=[`Lasted ${a.T.toFixed(1)} s in ${a.n} call${a.n>1?'s':''}.`];
+ if(a.vr>0.35&&a.f0){const sl=a.slope>1.5?`rose by ${a.slope.toFixed(0)} semitones, which is common in requests`:a.slope<-1.5?`fell by ${(-a.slope).toFixed(0)} semitones, which is common when a cat is uneasy`:'stayed fairly level';cues.push(`Clear pitch around ${Math.round(a.f0)} Hz that ${sl}.`)}
+ else cues.push('No steady pitch, so it isn’t a typical meow.');
+ if(a.low>0.35)cues.push('Most of the energy is a deep rumble under 200 Hz, the signature of a purr.');
+ if(a.hf>0.3&&a.vr<0.35)cues.push('Broad, airy noise with no pitch, like a hiss.');
+ if(a.n>=3)cues.push('Repeated calls. Cats repeat themselves when the first try didn’t work.');
+ if(a.d<0.28&&a.vr>0.35)cues.push('Very short, bright calls, like a chirp or trill.');
+ $('#cues').innerHTML=cues.map(c=>`<li>${esc(c)}</li>`).join('');
+ draw();
+}
+function draw(){
+ const cv=$('#cv'),w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;
+ cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+ if(!cur)return;
+ const {fr,dur}=cur.a,cs=getComputedStyle(document.body),ink=cs.color,pad=36,W=w-pad-8,top=24,bh=h-top-28;
+ const span=Math.max(dur,0.5),X=t=>pad+t/span*W,bw=Math.max(1,W/fr.length);
+ let mx=0;for(const q of fr)mx=Math.max(mx,q.rms);
+ g.globalAlpha=.3;g.fillStyle=ink;
+ for(const q of fr){const bhh=q.rms/mx*bh*.9;g.fillRect(X(q.t),top+bh/2-bhh/2,bw,bhh)}
+ g.globalAlpha=1;const Y=f=>top+bh-(Math.log2(f/150)/Math.log2(1800/150))*bh;
+ g.font='13px Nunito,sans-serif';g.fillStyle=ink;g.globalAlpha=.6;
+ for(const f of [250,500,1000]){g.fillText(f+'',2,Y(f)+4);g.fillRect(pad,Y(f),W,1)}
+ g.fillText('Hz',2,top-8);g.fillText(`${span.toFixed(1)} s`,w-44,h-8);g.fillText('Grey: loudness · Pink: pitch',pad,h-8);
+ g.globalAlpha=1;g.fillStyle='#ff4f8b';
+ for(const q of fr)if(q.f0)g.beginPath(),g.arc(X(q.t),Y(q.f0),2.6,0,7),g.fill();
+}
+const ro=new ResizeObserver(()=>draw());ro.observe($('#cv'));
+
+function renderLearned(){
+ $('#count').textContent=examples.length;
+ const by={};examples.forEach(e=>by[e.label]=(by[e.label]||0)+1);
+ const m=Math.max(1,...Object.values(by));
+ $('#learned').innerHTML=examples.length?CATS.filter(c=>by[c.id]).map(c=>`<div class="bar"><div><b>${c.name}</b></div><div class="track"><div class="fill" style="width:${by[c.id]/m*100}%;background:var(--hero)"></div></div><span class="pct">${by[c.id]}</span></div>`).join(''):'<p class="note">Nothing yet. After each translation, pick what your cat really meant.</p>';
+ $('#forget').hidden=!examples.length;
+}
+function renderHist(){
+ $('#hist').innerHTML=hist.length?hist.slice(0,8).map(h=>`<li><span>“${esc(h.line)}”</span><em>${esc(h.src)} · ${esc(h.cat)} · ${esc(h.time)}</em></li>`).join(''):'<li><em>Your translations will appear here.</em></li>';
+}
+
+/* ---------- loading sounds ---------- */
+async function run(buf,src,shot){
+ curBuf=buf;curName=src;
+ const a=analyze(buf);
+ if(!a){cur=null;$('#bubble').firstChild.textContent='I couldn’t hear anything.';$('#bubbleSub').textContent='Try a louder or closer recording.';show();draw();return}
+ cur={a,res:interpret(a)};show();
+ const top=CATS.find(c=>c.id===cur.top);
+ hist.unshift({line:cur.line,src,cat:top.name,time:new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})});renderHist();
+ $('#play').disabled=false;$('#teachMsg').textContent=`What did ${catName()} actually mean?`;
+ status('');
+ if($('#autoSpeak').checked&&!src.startsWith('Sample')&&!(shot&&apiKey))say(cur.line);
+ if(shot)readBody(shot,true);
+}
+async function loadFile(file){
+ if(!file)return;status('Listening to '+file.name+'…');
+ try{const b=await audio().decodeAudioData(await file.arrayBuffer());await run(b,file.name)}
+ catch(e){status('That file couldn’t be read as audio. Try MP3, WAV, M4A or a phone video.')}
+}
+async function synth(kind){
+ const sr=22050,len={purr:3,hiss:1.2,repeat:2,yowl:2.1,chirp:0.7,short:0.6,rise:1.3}[kind],o=new OfflineAudioContext(1,Math.round(sr*len),sr);
+ const meow=(t0,d,fs,vol=0.6)=>{const os=o.createOscillator(),g=o.createGain(),bp=o.createBiquadFilter();os.type='sawtooth';bp.type='lowpass';bp.frequency.value=2400;
+  os.frequency.setValueAtTime(fs[0],t0);fs.slice(1).forEach((f,i)=>os.frequency.linearRampToValueAtTime(f,t0+d*(i+1)/(fs.length-1)));
+  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+Math.min(.05,d/4));g.gain.setValueAtTime(vol,t0+d*.75);g.gain.linearRampToValueAtTime(0,t0+d);
+  os.connect(bp).connect(g).connect(o.destination);os.start(t0);os.stop(t0+d)};
+ const noise=()=>{const b=o.createBuffer(1,o.length,sr),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=o.createBufferSource();s.buffer=b;return s};
+ if(kind==='rise')meow(.1,1,[480,620,820]);
+ if(kind==='short')meow(.1,.35,[600,700,620]);
+ if(kind==='repeat'){meow(.05,.45,[560,680,600]);meow(.75,.45,[580,700,620]);meow(1.45,.45,[600,720,640])}
+ if(kind==='yowl')meow(.1,1.8,[520,470,360],.7);
+ if(kind==='chirp'){meow(.1,.12,[700,1200]);meow(.4,.12,[720,1250])}
+ if(kind==='purr'){const os=o.createOscillator(),lp=o.createBiquadFilter(),g=o.createGain(),lfo=o.createOscillator(),lg=o.createGain();os.type='sawtooth';os.frequency.value=26;lp.type='lowpass';lp.frequency.value=280;
+  lfo.frequency.value=.6;lg.gain.value=.25;g.gain.value=.45;lfo.connect(lg).connect(g.gain);os.connect(lp).connect(g).connect(o.destination);os.start();lfo.start()}
+ if(kind==='hiss'){const s=noise(),hp=o.createBiquadFilter(),g=o.createGain();hp.type='highpass';hp.frequency.value=2000;g.gain.setValueAtTime(0,0);g.gain.linearRampToValueAtTime(.5,.1);g.gain.setValueAtTime(.5,1);g.gain.linearRampToValueAtTime(0,1.15);s.connect(hp).connect(g).connect(o.destination);s.start()}
+ return o.startRendering();
+}
+
+/* ---------- controls ---------- */
+$('#ctx').innerHTML=CTX.map(c=>`<button type="button" id="ctx-${c.id}" data-c="${c.id}" aria-pressed="false">${c.name}</button>`).join('');
+$('#samples').innerHTML=SAMPLES.map(s=>`<button type="button" id="smp-${s.id}" data-s="${s.id}">${s.name}</button>`).join('');
+$('#teach').innerHTML=CATS.map(c=>`<button type="button" id="teach-${c.id}" data-t="${c.id}">${c.name}</button>`).join('');
+$('#ctx').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const c=b.dataset.c;ctx.has(c)?ctx.delete(c):ctx.add(c);b.setAttribute('aria-pressed',ctx.has(c));if(cur){cur.res=interpret(cur.a);cur.line='';show();if(hist[0])hist[0].line=cur.line,hist[0].cat=CATS.find(x=>x.id===cur.top).name,renderHist()}});
+$('#samples').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const s=SAMPLES.find(x=>x.id===b.dataset.s);status('Making a sample…');const buf=await synth(s.id);await run(buf,'Sample: '+s.name.toLowerCase());status('Sample sounds are made by this page, not recorded from a real cat.');play()});
+$('#file').addEventListener('change',e=>loadFile(e.target.files[0]));
+const dz=$('#drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+let srcNode=null,busyUntil=0;
+const hush=ms=>busyUntil=Math.max(busyUntil,performance.now()+ms);
+function play(){
+ if(!curBuf)return;try{const c=audio();c.resume();srcNode?.stop();srcNode=c.createBufferSource();srcNode.buffer=curBuf;srcNode.connect(c.destination);
+ hush(curBuf.duration*1000+600);
+ const sc=$('#scene');sc.classList.add('talk');srcNode.onended=()=>sc.classList.remove('talk');srcNode.start()}catch(e){}
+}
+$('#play').addEventListener('click',play);
+const hasSynth='speechSynthesis' in window;
+async function say(text){
+ hush(400+text.length*90);
+ if(tts){try{await tts.speak(text,{voice:'airy'})}catch(e){}hush(500);return}
+ if(!hasSynth)return;
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.05;u.pitch=1.4;
+  const sc=$('#scene');sc.classList.add('talk');u.onend=u.onerror=()=>{sc.classList.remove('talk');hush(500)};speechSynthesis.speak(u)}catch(e){}
+}
+if(hasSynth)$('#speak').hidden=false;
+$('#speak').addEventListener('click',()=>{if(cur)say(cur.line)});
+
+/* ---------- live listening ---------- */
+const inClaude=()=>{try{return window.self!==window.top}catch(e){return true}};
+let live=null,wake=null,liveShot=null,cam=null;
+async function startLive(){
+ const c=audio();try{await c.resume()}catch(e){}
+ if(!navigator.mediaDevices?.getUserMedia){$('#liveMsg').textContent=inClaude()?'Pages shown inside Claude can’t use the microphone. Open the phone version of this page in your browser to listen live.':'This browser can’t use the microphone. Try Safari or Chrome over https.';return}
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+ catch(e){$('#liveMsg').textContent=inClaude()?'Pages shown inside Claude can’t use the microphone. Open the phone version of this page in your browser to listen live.':'Microphone access was blocked. Allow it for this site in your browser settings, then try again.';return}
+ const src=c.createMediaStreamSource(stream),sp=c.createScriptProcessor(2048,1,1),mute=c.createGain();mute.gain.value=0;
+ src.connect(sp);sp.connect(mute).connect(c.destination);
+ const sr=c.sampleRate,preN=Math.round(sr*0.25);
+ let ring=[],rec=null,recLen=0,quiet=0,floor=null,shown=0;
+ sp.onaudioprocess=e=>{
+  const ch=new Float32Array(e.inputBuffer.getChannelData(0));
+  let s=0;for(let i=0;i<ch.length;i++)s+=ch[i]*ch[i];const r=Math.sqrt(s/ch.length);
+  shown=Math.max(r,shown*0.85);
+  if(floor===null)floor=Math.max(r,0.002);
+  const busy=performance.now()<busyUntil;
+  if(!rec){
+   floor=r<floor?floor*0.6+r*0.4:floor*0.99+r*0.01;floor=Math.max(floor,0.002);
+   ring.push(ch);while(ring.length>1&&(ring.length-1)*ch.length>preN)ring.shift();
+   if(!busy&&r>Math.max(floor*4,0.012)){rec=ring;recLen=ring.reduce((n,b)=>n+b.length,0);ring=[];quiet=0;liveShot=null;setTimeout(()=>{liveShot=grab()},300);$('#liveMsg').textContent='Hearing something…';$('#lvl').classList.add('hot')}
+  }else{
+   rec.push(ch);recLen+=ch.length;
+   quiet=r<Math.max(floor*2.2,0.008)?quiet+ch.length:0;
+   if(quiet>sr*0.6||recLen>sr*8){const chunks=rec;rec=null;$('#lvl').classList.remove('hot');finish(chunks,recLen-quiet+Math.round(sr*0.1),sr)}
+  }
+ };
+ const tick=()=>{if(!live)return;$('#lvl').style.width=Math.min(100,Math.sqrt(shown)*220)+'%';requestAnimationFrame(tick)};
+ live={stream,sp,src};requestAnimationFrame(tick);
+ if($('#useCam').checked)await startCam();
+ try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+ $('#listen').textContent='Stop listening';$('#listen').setAttribute('aria-pressed','true');$('#scene').classList.add('ears');
+ $('#liveMsg').textContent='Listening. Waiting for a meow…';
+ if(!cur||curName.startsWith('Sample')){$('#bubble').firstChild.textContent='Listening…';$('#bubbleSub').textContent=`Go on, ${catName()}, say something.`}
+}
+function stopLive(){
+ stopCam();
+ if(!live)return;live.stream.getTracks().forEach(t=>t.stop());live.sp.disconnect();live.src.disconnect();live=null;
+ try{wake?.release()}catch(e){}wake=null;
+ $('#lvl').style.width='0';$('#lvl').classList.remove('hot');
+ $('#listen').textContent='Start listening';$('#listen').setAttribute('aria-pressed','false');$('#scene').classList.remove('ears');
+ $('#liveMsg').textContent='Stopped. Tap to listen again.';
+}
+async function finish(chunks,len,sr){
+ const total=chunks.reduce((n,b)=>n+b.length,0);len=Math.min(Math.max(len,1),total);
+ if(len<sr*0.12){$('#liveMsg').textContent='Listening. That was too short to read.';return}
+ const b=audio().createBuffer(1,len,sr),d=b.getChannelData(0);let o=0;
+ for(const c of chunks){if(o>=len)break;d.set(c.subarray(0,Math.min(c.length,len-o)),o);o+=c.length}
+ const t=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+ await run(b,'Heard live',liveShot);liveShot=null;
+ if(live)$('#liveMsg').textContent='Listening. Waiting for the next sound…';
+}
+/* ---------- camera + body language ---------- */
+const KEYK='catTranslator.apiKey',MODK='catTranslator.model';
+const ls={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
+let apiKey=ls.get(KEYK),client=null,clientKey='',looking=false,lastLook=0;
+if(ls.get(MODK))$('#model').value=ls.get(MODK);
+function keyState(){
+ $('#keySum').textContent=apiKey?'Body language reading is on · settings':'Set up body language reading';
+ $('#apiKey').value='';$('#apiKey').placeholder=apiKey?'Saved (ends '+apiKey.slice(-4)+')':'sk-ant-…';
+ $('#clearKey').hidden=!apiKey;
+}
+keyState();
+$('#saveKey').addEventListener('click',()=>{const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v)}ls.set(MODK,$('#model').value);client=null;keyState();$('#keyMsg').textContent=apiKey?'Saved on this phone.':'Paste a key first.';if(apiKey)$('#keyBox').open=false});
+$('#clearKey').addEventListener('click',()=>{apiKey='';ls.set(KEYK,'');client=null;keyState();$('#keyMsg').textContent='Key removed from this phone.'});
+$('#model').addEventListener('change',()=>ls.set(MODK,$('#model').value));
+async function getClient(){
+ if(!apiKey)return null;if(client&&clientKey===apiKey)return client;
+ const {default:Anthropic}=await import('./vendor/anthropic-sdk.mjs');
+ client=new Anthropic({apiKey,dangerouslyAllowBrowser:true});clientKey=apiKey;return client;
+}
+async function startCam(){
+ try{cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:960}}})}
+ catch(e){cam=null;$('#liveMsg').textContent+=' The camera couldn’t start, so only sound is being read.';return}
+ const v=$('#cam');v.srcObject=cam;v.hidden=false;$('.cat').style.display='none';try{await v.play()}catch(e){}
+ $('#lookNow').hidden=false;
+}
+function stopCam(){
+ if(cam)cam.getTracks().forEach(t=>t.stop());cam=null;
+ const v=$('#cam');v.srcObject=null;v.hidden=true;$('.cat').style.display='';$('#lookNow').hidden=true;
+}
+function grab(){
+ const v=$('#cam');if(!cam||!v.videoWidth)return null;
+ const w=Math.min(1024,v.videoWidth),h=Math.round(v.videoHeight*w/v.videoWidth),c=document.createElement('canvas');
+ c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',0.75);
+}
+const SCHEMA={type:'object',additionalProperties:false,
+ required:['cat_visible','ears','eyes','tail','posture','meaning','confidence','translation','reason'],
+ properties:{cat_visible:{type:'boolean'},ears:{type:'string'},eyes:{type:'string'},tail:{type:'string'},posture:{type:'string'},
+  meaning:{type:'string',enum:[...CATS.map(c=>c.id),'unknown']},confidence:{type:'string',enum:['low','medium','high']},
+  translation:{type:'string'},reason:{type:'string'}}};
+function soundSummary(){
+ if(!cur)return 'No sound was captured.';
+ const top=CATS.map(c=>[c,cur.res.p[c.id]]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([c,v])=>`${c.name} ${Math.round(v*100)}%`).join(', ');
+ return `Best sound matches: ${top}. Measurements: ${[...document.querySelectorAll('#cues li')].map(l=>l.textContent).join(' ')}`;
+}
+async function readBody(shot,withSound){
+ const out=$('#bodyReason');
+ if(!apiKey){out.textContent='Add your Anthropic API key under “Set up body language reading” and Claude will read your cat’s body language too.';return}
+ if(looking||Date.now()-lastLook<2500)return;
+ looking=true;lastLook=Date.now();$('#looking').hidden=false;out.textContent='Claude is looking at the photo…';
+ const img=$('#shot');img.src=shot;img.hidden=false;
+ const ctxNames=[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')||'none given';
+ const prompt=`You are reading a cat's body language for a playful cat-translator app. The photo was taken by the owner's phone camera ${withSound?'as the cat made a sound':'just now, with no sound'}.
+Sound analysis from the app: ${withSound?soundSummary():'none'}
+Situation the owner selected: ${ctxNames}. Cat's name: ${catName()}.
+Describe what you can actually see of the ears, eyes, tail and posture, each as a short phrase of at most 8 words, or "not visible".
+Then combine body language with the sound to pick the most likely meaning: hello (greeting), want (asking for something), insist (repeating a demand), unhappy (complaint, unease or stress), purr (content or self-soothing), chirp (excited, interested in prey), hiss (defensive, back off).
+Signs of fear or aggression (flattened or sideways ears, puffed tail, arched back, very wide pupils, crouching) outweigh the sound. A relaxed body with a rising meow is usually a friendly request.
+"translation" is one short first-person line in the cat's voice, warm and a little funny, under 15 words.
+"reason" is one plain sentence naming the cues that decided it.
+If no cat is visible, set cat_visible to false and meaning to "unknown", and say so in "reason".`;
+ try{
+  const c=await getClient(),model=$('#model').value;
+  const params={model,max_tokens:4000,output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
+   messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:shot.split(',')[1]}},{type:'text',text:prompt}]}]};
+  const r=model==='claude-opus-5-5'
+   ?await c.beta.messages.create({...params,betas:['server-side-fallback-2026-07-01'],fallbacks:'default'})
+   :await c.messages.create(params);
+  if(r.stop_reason==='refusal')throw {msg:'Claude declined to read this photo. Try another angle.'};
+  if(r.stop_reason==='max_tokens')throw {msg:'Claude’s answer was cut off. Try again.'};
+  const txt=r.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  let j;try{j=JSON.parse(txt)}catch(e){throw {msg:'Claude’s answer couldn’t be read. Try again.'}}
+  showBody(j,withSound);
+ }catch(e){
+  const st=e?.status;
+  out.textContent=e?.msg||(st===401?'That API key didn’t work. Check it under the settings.':st===429?'Too many looks at once. Wait a moment and try again.':st===400?'Anthropic turned down the request: '+String(e.message||'').slice(0,160):'Couldn’t reach Claude. Check your connection.');
+  if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);
+ }finally{looking=false;$('#looking').hidden=true}
+}
+function showBody(j,withSound){
+ const nm=CATS.find(c=>c.id===j.meaning);
+ $('#bodyTitle').textContent=j.cat_visible?(nm?`Body language says: ${nm.name.toLowerCase()}`:'Body language: unclear'):'No cat in view';
+ $('#bodyReason').textContent=String(j.reason||'');
+ const dl=$('#bodyCues');dl.replaceChildren();
+ for(const [k,lab] of [['ears','Ears'],['eyes','Eyes'],['tail','Tail'],['posture','Posture'],['confidence','Confidence']]){
+  const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=lab;dd.textContent=String(j[k]??'');dl.append(dt,dd);
+ }
+ if(!j.cat_visible||!nm){if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);return}
+ const line=String(j.translation||'').slice(0,160);
+ $('#bubble').firstChild.textContent=line;
+ $('#bubbleSub').textContent=`${withSound?'Sound + body language':'Body language'} · ${nm.name} · ${j.confidence} confidence`;
+ if(cur&&withSound){cur.line=line;cur.top=nm.id}
+ hist.unshift({line,src:withSound?'Heard + seen':'Seen',cat:nm.name,time:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})});
+ if(withSound&&hist[1]&&hist[1].src==='Heard live')hist.splice(1,1);
+ renderHist();
+ if($('#autoSpeak').checked)say(line);
+}
+$('#lookNow').addEventListener('click',()=>{const s=grab();if(s)readBody(s,false)});
+$('#listen').addEventListener('click',()=>live?stopLive():startLive());
+document.addEventListener('visibilitychange',async()=>{if(live&&document.visibilityState==='visible'&&!wake)try{wake=await navigator.wakeLock?.request('screen')}catch(e){}});
+$('#catName').addEventListener('input',()=>{setNames();if(cur)show()});
+let nameT;$('#catName').addEventListener('change',()=>{clearTimeout(nameT);nameT=setTimeout(saveName,300)});
+$('#teach').addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(!cur){$('#teachMsg').textContent='Translate a sound first, then tell it what your cat meant.';return}
+ if(cur.taught){$('#teachMsg').textContent='Already learned this one. Add another recording to teach more.';return}
+ const ex={k:'clip',feat:vec(cur.a),label:b.dataset.t,ctx:[...ctx],src:curName.slice(0,80),at:Date.now()};
+ cur.taught=1;examples.push(ex);renderLearned();
+ const name=CATS.find(c=>c.id===ex.label).name.toLowerCase();
+ let msg=`Got it: that was ${name}.`;
+ if(db&&uid){try{const id='c'+ex.at;ex.id=id;await db.doc(`data/users/${uid}/${id}`).set(ex);msg+=' Saved to your account.'}catch(err){msg+=' Couldn’t save it, so it’ll be forgotten when you leave.'}}
+ else if(local){saveLocal();msg+=' Saved on this phone.'}
+ else msg+=' Not saved: this view can’t store data, so it’ll be forgotten when you leave.';
+ $('#teachMsg').textContent=msg;
+});
+let armed=false;
+$('#forget').addEventListener('click',async()=>{
+ const b=$('#forget');
+ if(!armed){armed=true;b.textContent='Tap again to forget them all';b.classList.add('warn');setTimeout(()=>{armed=false;b.textContent='Forget all learned sounds';b.classList.remove('warn')},4000);return}
+ armed=false;b.textContent='Forget all learned sounds';b.classList.remove('warn');
+ const gone=examples;examples=[];renderLearned();
+ if(local)saveLocal();
+ if(db&&uid)for(const e of gone)if(e.id)try{await db.doc(`data/users/${uid}/${e.id}`).delete()}catch(err){}
+ $('#teachMsg').textContent='All learned sounds forgotten.';
+});
+const KEY='catTranslator.v1';let local=false;
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({name:$('#catName').value.trim().slice(0,40),examples:examples.map(({feat,label,ctx,src,at})=>({feat,label,ctx,src,at}))}))}catch(e){}}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');local=true;if(!v)return;if(v.name&&!$('#catName').value)$('#catName').value=String(v.name);if(Array.isArray(v.examples))examples=v.examples.filter(e=>Array.isArray(e.feat)&&CATS.some(x=>x.id===e.label));setNames();renderLearned()}catch(e){local=false}}
+async function saveName(){if(local){saveLocal();return}if(!db||!uid||!loaded)return;try{await db.doc(`data/users/${uid}/profile`).set({k:'profile',name:$('#catName').value.trim().slice(0,40)})}catch(e){}}
+
+/* ---------- capabilities ---------- */
+(async()=>{
+ const c=window.claude;if(!c?.use){loadLocal();return}
+ c.use('tts').then(t=>{if(t){tts=t;$('#speak').hidden=false;t.onState?.(({state})=>$('#scene').classList.toggle('talk',state==='speaking'))}}).catch(()=>{});
+ try{
+  const [d,u]=await Promise.all([c.use('db'),c.use('user')]);
+  if(!d||!u)return;uid=await u.id();if(!uid)return;db=d;
+  const timer=setTimeout(()=>{if(!loaded)$('#teachMsg').textContent='Still loading your saved sounds…'},10000);
+  const snap=await db.collection(`data/users/${uid}`).get();clearTimeout(timer);
+  const saved=[];
+  for(const s of snap.docs){const v=s.data();if(v.k==='profile'){if(!$('#catName').value&&v.name)$('#catName').value=String(v.name)}else if(v.k==='clip'&&Array.isArray(v.feat)&&CATS.some(x=>x.id===v.label))saved.push({...v,id:s.id})}
+  const ids=new Set(examples.map(e=>e.id));examples=[...saved.filter(e=>!ids.has(e.id)),...examples];
+  loaded=true;setNames();renderLearned();if(cur){cur.res=interpret(cur.a);show()}
+ }catch(e){}
+})();
+
+setNames();renderLearned();renderHist();
+synth('rise').then(b=>run(b,'Sample: rising meow')).then(()=>status('Showing a sample sound made by this page. Tap Start listening and hold your phone near your cat.')).catch(()=>{$('#bubble').firstChild.textContent='Drop in a recording of your cat.'});
+}
+</script>
+</body>
+</html>

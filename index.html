@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cat translator</title>
 <meta name="claude:search" content="A playful cat translator phone app: it listens through the microphone for your cat's meow, purr, chirp or hiss, measures the sound's length, pitch and shape, and can read body language like ears, eyes, tail and posture from the camera, then shows a likely meaning in a speech bubble. You can correct it so it learns your own cat. Orange and charcoal, like a ginger cat; also called a meow decoder or pet sound analyzer.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ff7a1a">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cat translator">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -239,7 +246,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 
 <script>
 {
-const BUILD='7';
+const BUILD='8';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -807,6 +814,7 @@ async function checkUpdate(){
  try{const v=String((await (await fetch('./version.json',{cache:'no-store'})).json()).build||'');
   if(v&&v!==BUILD&&!live&&sessionStorage.getItem('catTranslator.reloadedFor')!==v){sessionStorage.setItem('catTranslator.reloadedFor',v);location.replace(location.pathname+'?v='+v)}}catch(e){}
 }
+if('serviceWorker' in navigator&&!inClaude())navigator.serviceWorker.register('./sw.js').catch(()=>{});
 checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 synth('rise').then(b=>run(b,'Sample: rising meow')).then(()=>status('Showing a sample sound made by this page. Tap Start listening and hold your phone near your cat.')).catch(()=>{$('#bubble').firstChild.textContent='Drop in a recording of your cat.'});
 }

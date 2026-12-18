@@ -11,13 +11,16 @@ It's for fun: cats' meows are individual, and this is a guess, not a translation
 
 ## Use it
 
-Open the GitHub Pages link on your phone in Safari or Chrome, tap **Start listening**, and allow the microphone and camera. To add it to your home screen, use Share → Add to Home Screen (iPhone) or ⋮ → Add to Home screen (Android).
+Open https://l0chlyn.github.io/cat-translator/ on your phone, tap **Start listening**, and allow the microphone and camera.
+
+To install it as an app: on Android, Chrome menu ⋮ → **Install app** (it then appears in your app drawer). On iPhone, Safari Share → **Add to Home Screen**. Once installed and opened once, it also works offline (phone-only mode).
 
 ## Files
 
 - `ondevice.mjs`: the on-phone models and photo memory (IndexedDB)
 - `models/`: the three MediaPipe model files (about 22 MB)
 - `vendor/mediapipe/`: MediaPipe Tasks 1.3.0 audio and vision runtimes (Apache 2.0)
+- `manifest.webmanifest`, `sw.js`, `icons/`: make it installable as an app and let it open offline
 - `version.json`: lets open copies of the app notice an update and reload
 
 - `index.html`: the whole app

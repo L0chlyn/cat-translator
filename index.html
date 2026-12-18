@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cat translator</title>
-<meta name="claude:search" content="A playful cat translator phone app: it listens through the microphone for your cat's meow, purr, chirp or hiss, measures the sound's length, pitch and shape, and can read body language like ears, eyes, tail and posture from the camera, then shows a likely meaning in a speech bubble. You can correct it so it learns your own cat. Orange and charcoal, like a ginger cat; also called a meow decoder or pet sound analyzer.">
+<meta name="claude:search" content="A playful cat translator phone app: it listens through the microphone for your cat's meow, purr, chirp or hiss, measures the sound's length, pitch and shape, and can read body language like ears, eyes, tail and posture from the camera, then shows a likely meaning in a speech bubble. You can correct it so it learns your own cat. An orange tabby cat lounges on a black beanbag on an orange page; also called a meow decoder or pet sound analyzer.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ff7a1a">
 <link rel="icon" href="icons/icon-192.png">
@@ -36,12 +36,13 @@ h3{font-size:20px;margin:0 0 8px}
 input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--cat);background:#fff;color:#241c26;width:12em}
 .stage{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
 .scene{position:relative;padding-top:8px}
+@media(min-width:761px){.scene{align-self:start;position:sticky;top:16px}}
 .bubble{position:relative;z-index:1;background:#fff;color:#241c26;border-radius:28px;padding:22px 26px;font-size:clamp(22px,3vw,32px);font-weight:500;box-shadow:0 6px 0 rgba(0,0,0,.18);margin:0 0 26px 18%;min-height:3.2em}
 .bubble::after{content:"";position:absolute;left:28%;bottom:-22px;border:14px solid transparent;border-top:18px solid #fff;border-bottom:0}
 .bubble small{display:block;font:600 14px/1.4 Nunito,sans-serif;color:#6b5f6e;margin-top:10px}
 svg.cat{display:block;width:min(100%,360px);height:auto;margin:0 auto}
-.tail{transform-origin:212px 288px;animation:sway 3.2s ease-in-out infinite}
-@keyframes sway{50%{transform:rotate(9deg)}}
+.tail{transform-origin:150px 236px;animation:sway 3.6s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(7deg)}}
 .mouth{transition:ry .12s}
 .talk .mouth{animation:talk .28s ease-in-out infinite alternate}
 @keyframes talk{to{ry:7px}}
@@ -60,7 +61,7 @@ svg.cat{display:block;width:min(100%,360px);height:auto;margin:0 auto}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;margin-top:6px;cursor:pointer}
 .chk input{width:22px;height:22px;accent-color:var(--pink)}
 details{margin-top:6px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
-.ears .ear{transform-origin:150px 80px;animation:perk 1.6s ease-in-out infinite}
+.ears .ear{transform-origin:150px 70px;animation:perk 1.6s ease-in-out infinite}
 @keyframes perk{50%{transform:translateY(-4px)}}
 @media(prefers-reduced-motion:reduce){.ears .ear{animation:none}}
 .scene video{display:block;width:100%;height:min(40vh,420px);object-fit:cover;border-radius:24px;background:#000;box-shadow:0 6px 0 rgba(0,0,0,.18)}
@@ -119,24 +120,50 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
   <div class="stage">
    <div class="scene" id="scene">
     <div class="bubble" id="bubble" aria-live="polite">Listening…<small id="bubbleSub">Drop in a recording of your cat.</small></div>
-    <svg class="cat" viewBox="0 0 300 320" role="img" aria-label="A drawing of a sitting cat">
-     <ellipse cx="150" cy="304" rx="112" ry="13" fill="rgba(0,0,0,.2)"/>
-     <path class="tail" d="M206 290 C 290 296, 296 210, 252 176" stroke="var(--cat)" stroke-width="22" stroke-linecap="round" fill="none"/>
-     <path d="M88 300 C 66 232, 92 160, 150 150 C 208 160, 234 232, 212 300 Z" fill="var(--cat)"/>
-     <path d="M96 290 C 80 236, 100 172, 150 162" stroke="var(--catlit)" stroke-width="5" fill="none" stroke-linecap="round"/>
-     <ellipse cx="150" cy="232" rx="30" ry="52" fill="#3a2f40"/>
-     <ellipse cx="118" cy="298" rx="22" ry="10" fill="#3a2f40"/><ellipse cx="182" cy="298" rx="22" ry="10" fill="#3a2f40"/>
-     <g class="ear"><polygon points="90,96 96,26 142,70" fill="var(--cat)"/><polygon points="210,96 204,26 158,70" fill="var(--cat)"/>
-     <polygon points="100,82 103,44 128,70" fill="#e86a92"/><polygon points="200,82 197,44 172,70" fill="#e86a92"/></g>
-     <ellipse cx="150" cy="120" rx="70" ry="58" fill="var(--cat)"/>
-     <path d="M88 108 C 92 80, 116 66, 146 63" stroke="var(--catlit)" stroke-width="5" fill="none" stroke-linecap="round"/>
-     <ellipse cx="123" cy="116" rx="12" ry="15" fill="#ffd23f"/><ellipse cx="177" cy="116" rx="12" ry="15" fill="#ffd23f"/>
-     <ellipse cx="123" cy="117" rx="4" ry="12" fill="#111"/><ellipse cx="177" cy="117" rx="4" ry="12" fill="#111"/>
-     <circle cx="127" cy="110" r="3" fill="#fff"/><circle cx="181" cy="110" r="3" fill="#fff"/>
-     <ellipse class="mouth" cx="150" cy="152" rx="8" ry="0" fill="#b23a5e"/>
-     <path d="M143 136 L157 136 L150 144 Z" fill="var(--pink)"/>
-     <path d="M150 144 Q 144 152 136 148 M150 144 Q 156 152 164 148" stroke="#8c7d92" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-     <path d="M112 140 L66 132 M112 146 L64 150 M188 140 L234 132 M188 146 L236 150" stroke="#cfc4d4" stroke-width="2" stroke-linecap="round"/>
+    <svg class="cat" viewBox="0 0 300 320" role="img" aria-label="A drawing of an orange tabby cat lounging on a black beanbag">
+     <ellipse cx="150" cy="306" rx="140" ry="12" fill="rgba(0,0,0,.22)"/>
+     <path d="M12 246 C 8 176, 70 146, 150 144 C 230 146, 294 176, 288 246 C 284 290, 222 306, 150 306 C 78 306, 16 290, 12 246 Z" fill="#1d1a21"/>
+     <path d="M34 206 C 62 170, 110 156, 150 154" stroke="#3b3642" stroke-width="5" fill="none" stroke-linecap="round"/>
+     <ellipse cx="150" cy="214" rx="106" ry="56" fill="#131116"/>
+     <g class="tail"><path d="M150 236 C 146 262, 134 282, 140 300" stroke="#8a4f22" stroke-width="24" stroke-linecap="round" fill="none"/>
+      <path d="M150 236 C 146 262, 134 282, 140 300" stroke="#f0a35a" stroke-width="19" stroke-linecap="round" fill="none"/>
+      <path d="M139 258 l14 3 M136 274 l13 4" stroke="#c96f2a" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="140" cy="300" r="9" fill="#fbf2e6"/></g>
+     <path d="M128 224 C 100 234, 76 240, 50 236" stroke="#8a4f22" stroke-width="30" stroke-linecap="round" fill="none"/>
+     <path d="M128 224 C 100 234, 76 240, 50 236" stroke="#f0a35a" stroke-width="25" stroke-linecap="round" fill="none"/>
+     <path d="M172 224 C 200 236, 226 242, 252 240" stroke="#8a4f22" stroke-width="30" stroke-linecap="round" fill="none"/>
+     <path d="M172 224 C 200 236, 226 242, 252 240" stroke="#f0a35a" stroke-width="25" stroke-linecap="round" fill="none"/>
+     <path d="M92 228 l4 14 M106 226 l3 13 M196 232 l-3 13 M210 234 l-3 13" stroke="#c96f2a" stroke-width="3" stroke-linecap="round"/>
+     <ellipse cx="44" cy="235" rx="16" ry="13" fill="#fbf2e6" stroke="#8a4f22" stroke-width="2"/>
+     <ellipse cx="258" cy="239" rx="16" ry="13" fill="#fbf2e6" stroke="#8a4f22" stroke-width="2"/>
+     <g fill="#f2a1a8"><ellipse cx="42" cy="238" rx="6" ry="5"/><circle cx="35" cy="229" r="2.6"/><circle cx="42" cy="226" r="2.6"/><circle cx="49" cy="228" r="2.6"/>
+      <ellipse cx="260" cy="242" rx="6" ry="5"/><circle cx="253" cy="231" r="2.6"/><circle cx="260" cy="229" r="2.6"/><circle cx="267" cy="232" r="2.6"/></g>
+     <path d="M150 126 C 110 126, 98 170, 102 200 C 106 230, 128 246, 150 246 C 172 246, 194 230, 198 200 C 202 170, 190 126, 150 126 Z" fill="#f0a35a" stroke="#8a4f22" stroke-width="3"/>
+     <path d="M150 148 C 127 150, 121 180, 125 206 C 129 229, 141 240, 150 240 C 159 240, 171 229, 175 206 C 179 180, 173 150, 150 148 Z" fill="#fbf2e6"/>
+     <path d="M106 172 q9 4 15 0 M104 190 q9 4 15 0 M194 172 q-9 4 -15 0 M196 190 q-9 4 -15 0" stroke="#c96f2a" stroke-width="3" fill="none" stroke-linecap="round"/>
+     <path d="M118 140 C 102 160, 102 186, 116 200" stroke="#8a4f22" stroke-width="22" stroke-linecap="round" fill="none"/>
+     <path d="M118 140 C 102 160, 102 186, 116 200" stroke="#f0a35a" stroke-width="17" stroke-linecap="round" fill="none"/>
+     <path d="M182 140 C 200 160, 202 188, 190 204" stroke="#8a4f22" stroke-width="22" stroke-linecap="round" fill="none"/>
+     <path d="M182 140 C 200 160, 202 188, 190 204" stroke="#f0a35a" stroke-width="17" stroke-linecap="round" fill="none"/>
+     <path d="M106 160 l9 2 M197 162 l-9 2" stroke="#c96f2a" stroke-width="3" stroke-linecap="round"/>
+     <ellipse cx="119" cy="205" rx="11" ry="8" fill="#fbf2e6" stroke="#8a4f22" stroke-width="2"/>
+     <ellipse cx="188" cy="208" rx="11" ry="8" fill="#fbf2e6" stroke="#8a4f22" stroke-width="2"/>
+     <ellipse cx="150" cy="132" rx="26" ry="14" fill="#fbf2e6"/>
+     <g class="ear"><polygon points="106,82 110,34 140,62" fill="#f0a35a" stroke="#8a4f22" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="194,82 190,34 160,62" fill="#f0a35a" stroke="#8a4f22" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="113,70 115,46 133,63" fill="#f2a1a8"/><polygon points="187,70 185,46 167,63" fill="#f2a1a8"/></g>
+     <ellipse cx="150" cy="92" rx="47" ry="39" fill="#f0a35a" stroke="#8a4f22" stroke-width="3"/>
+     <path d="M110 86 C 114 68, 130 58, 146 56" stroke="#f9c48d" stroke-width="4" fill="none" stroke-linecap="round"/>
+     <path d="M141 58 l2 14 M150 56 v15 M159 58 l-2 14 M106 98 l10 2 M194 98 l-10 2" stroke="#c96f2a" stroke-width="3" stroke-linecap="round"/>
+     <ellipse cx="150" cy="113" rx="19" ry="13" fill="#fbf2e6"/>
+     <ellipse cx="131" cy="92" rx="10" ry="6.5" fill="#d9c45c"/><ellipse cx="169" cy="92" rx="10" ry="6.5" fill="#d9c45c"/>
+     <ellipse cx="131" cy="93" rx="3" ry="5.5" fill="#1a1a1a"/><ellipse cx="169" cy="93" rx="3" ry="5.5" fill="#1a1a1a"/>
+     <path d="M119 93 Q131 86 143 93 L143 84 L119 84 Z M157 93 Q169 86 181 93 L181 84 L157 84 Z" fill="#f0a35a"/>
+     <path d="M120 92.5 Q131 86.5 142 92.5 M158 92.5 Q169 86.5 180 92.5" stroke="#6e3f1c" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+     <ellipse class="mouth" cx="150" cy="118" rx="5" ry="0" fill="#b23a5e"/>
+     <path d="M145 105 L155 105 L150 111 Z" fill="#e98a8f"/>
+     <path d="M150 111 Q146 117 141 115 M150 111 Q154 117 159 115" stroke="#a0643a" stroke-width="2" fill="none" stroke-linecap="round"/>
+     <path d="M133 112 L98 106 M133 116 L96 121 M167 112 L202 106 M167 116 L204 121" stroke="#fffaf2" stroke-width="1.6" stroke-linecap="round"/>
     </svg>
     <video id="cam" playsinline muted hidden></video>
     <p class="looking" id="looking" hidden>Gemini is reading body language…</p>
@@ -246,7 +273,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 
 <script>
 {
-const BUILD='8';
+const BUILD='9';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[

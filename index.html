@@ -236,7 +236,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 
 <script>
 {
-const BUILD='5';
+const BUILD='6';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -550,6 +550,7 @@ async function loadModels(){
  out.forEach(addModelOption);$('#model').value=[...$('#model').options].some(o=>o.value===keep)?keep:'auto';
  autoModel=out.find(id=>/pro/.test(id)&&!/lite/.test(id))||out.find(id=>/flash/.test(id)&&!/lite/.test(id))||out[0]||'';
  flashModel=out.find(id=>/flash/.test(id)&&!/lite/.test(id))||'';
+ if(ls.get('catTranslator.proBlocked')&&flashModel)autoModel=flashModel;
  return out;
 }
 async function pickModel(){const v=$('#model').value;if(v!=='auto')return v;if(!autoModel)await loadModels();if(!autoModel)throw {msg:'No Gemini model that can read photos is available for this key.'};return autoModel}
@@ -560,7 +561,7 @@ function keyState(){
 }
 keyState();
 $('#saveKey').addEventListener('click',async()=>{
- const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v);autoModel=''}ls.set(MODK,$('#model').value);client=null;keyState();
+ const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v);autoModel='';ls.set('catTranslator.proBlocked','')}ls.set(MODK,$('#model').value);client=null;keyState();
  if(!apiKey){$('#keyMsg').textContent='Paste a key first.';return}
  $('#keyMsg').textContent='Checking the key with Google…';
  try{const ms=await loadModels();$('#keyMsg').textContent=ms.length?`Saved on this phone. Using ${autoModel} unless you pick another model.`:'Saved, but this key has no Gemini models that can read photos.'}
@@ -626,7 +627,7 @@ If no cat is visible, set cat_visible to false and meaning to "unknown", and say
    config:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,maxOutputTokens:8000}});
   let r,used=model;
   try{r=await ask(model)}
-  catch(e){if($('#model').value==='auto'&&/pro/.test(model)&&flashModel&&(e?.status===429||e?.status===403)){used=flashModel;r=await ask(flashModel)}else throw e}
+  catch(e){if($('#model').value==='auto'&&/pro/.test(model)&&flashModel&&(e?.status===429||e?.status===403)){used=flashModel;r=await ask(flashModel);autoModel=flashModel;ls.set('catTranslator.proBlocked','1')}else throw e}
   usedNote=used!==model?` (${model} isn’t available on this key’s plan, so ${used} was used.)`:'';
   if(r.promptFeedback?.blockReason)throw {msg:'Gemini declined to read this photo. Try another angle.'};
   const fin=r.candidates?.[0]?.finishReason;
@@ -640,7 +641,9 @@ If no cat is visible, set cat_visible to false and meaning to "unknown", and say
   const em=String(e?.message||'');
   if(st===404)autoModel='';
   out.textContent=e?.msg||(/API key not valid|API_KEY_INVALID/i.test(em)||st===401||st===403?'Google didn’t accept your API key. Check it under the settings.':st===429?'You’ve hit Gemini’s free limit for now. Wait a minute and try again, or pick another model in settings.':st===404?'That Gemini model isn’t available any more. Try again and the newest one will be picked.':st===400?'Google turned down the request: '+em.slice(0,160):'Couldn’t reach Gemini. Check your connection.');
-  if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);
+  const why=out.textContent;
+  if(view){phoneOnly(view,pred,withSound);out.textContent=why+' Meanwhile, your phone’s own reading: '+out.textContent.replace(' Nothing was sent anywhere.','')}
+  else if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);
  }finally{looking=false;$('#looking').hidden=true}
 }
 function showBody(j,withSound,pred){

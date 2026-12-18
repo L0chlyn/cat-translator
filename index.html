@@ -127,7 +127,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
      <path d="M112 140 L66 132 M112 146 L64 150 M188 140 L234 132 M188 146 L236 150" stroke="#cfc4d4" stroke-width="2" stroke-linecap="round"/>
     </svg>
     <video id="cam" playsinline muted hidden></video>
-    <p class="looking" id="looking" hidden>Claude is reading body language…</p>
+    <p class="looking" id="looking" hidden>Gemini is reading body language…</p>
    </div>
    <div class="ctl">
     <button type="button" class="listen" id="listen" aria-pressed="false">Start listening</button>
@@ -137,9 +137,9 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
     <label class="chk" for="autoSpeak"><input type="checkbox" id="autoSpeak"> Say each translation out loud</label>
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
     <details id="keyBox"><summary id="keySum">Set up body language reading</summary>
-     <p class="note" style="margin-top:0">Body language is read by Claude, using your own Anthropic API key. Get one at console.anthropic.com under API keys. It’s kept only in this browser on this phone and sent only to Anthropic.</p>
-     <label class="fld" for="apiKey">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>
-     <label class="fld" for="model">Model<select id="model"><option value="claude-opus-5-5">Opus 5.5 · most accurate · ~1–2¢ a look</option><option value="claude-haiku-5-5">Haiku 5.5 · cheapest · under 0.1¢ a look</option></select></label>
+     <p class="note" style="margin-top:0">Body language is read by Google’s Gemini, using your own free API key. Get one at aistudio.google.com: sign in, then tap “Get API key”. It’s kept only in this browser on this phone and sent only to Google. On Gemini’s free tier, Google may use what you send, including these photos, to improve its products.</p>
+     <label class="fld" for="apiKey">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+     <label class="fld" for="model">Model<select id="model"><option value="auto">Newest Flash model (automatic)</option></select></label>
      <div class="row"><button type="button" class="main" id="saveKey">Save</button><button type="button" id="clearKey">Remove key</button></div>
      <p class="note" id="keyMsg"></p>
     </details>
@@ -183,10 +183,10 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
  <div class="wrap grid">
   <div>
    <h2 id="bodyTitle">Body language</h2>
-   <p id="bodyReason" style="margin:0 0 12px">Turn on the camera and add your API key, and Claude will read your cat’s ears, eyes, tail and posture each time it makes a sound.</p>
+   <p id="bodyReason" style="margin:0 0 12px">Turn on the camera and add your API key, and Gemini will read your cat’s ears, eyes, tail and posture each time it makes a sound.</p>
    <dl class="cuelist" id="bodyCues"></dl>
   </div>
-  <div><img id="shot" alt="The camera frame Claude looked at" hidden></div>
+  <div><img id="shot" alt="The camera frame Gemini looked at" hidden></div>
  </div>
 </section>
 
@@ -511,23 +511,46 @@ async function finish(chunks,len,sr){
  if(live)$('#liveMsg').textContent='Listening. Waiting for the next sound…';
 }
 /* ---------- camera + body language ---------- */
-const KEYK='catTranslator.apiKey',MODK='catTranslator.model';
+const KEYK='catTranslator.geminiKey',MODK='catTranslator.geminiModel';
 const ls={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
-let apiKey=ls.get(KEYK),client=null,clientKey='',looking=false,lastLook=0;
-if(ls.get(MODK))$('#model').value=ls.get(MODK);
+ls.set('catTranslator.apiKey','');ls.set('catTranslator.model','');
+let apiKey=ls.get(KEYK),client=null,clientKey='',looking=false,lastLook=0,autoModel='';
+function addModelOption(id){if(id&&![...$('#model').options].some(o=>o.value===id)){const o=document.createElement('option');o.value=id;o.textContent=id;$('#model').append(o)}}
+addModelOption(ls.get(MODK));if(ls.get(MODK))$('#model').value=ls.get(MODK);
+const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
+async function loadModels(){
+ const c=await getClient();if(!c)return [];
+ const out=[];const pager=await c.models.list();
+ for await(const m of pager){const id=String(m.name||'').replace(/^models\//,'');
+  if(!/^gemini-/.test(id)||!(m.supportedActions||[]).includes('generateContent'))continue;
+  if(/tts|image|audio|live|embed|robotics|computer|native/.test(id))continue;out.push(id)}
+ const rank=id=>(/flash/.test(id)?2:/pro/.test(id)?1:0)*1000+ver(id)*10-(/lite/.test(id)?3:0)-(/preview|exp/.test(id)?1:0);
+ out.sort((a,b)=>rank(b)-rank(a));
+ const keep=$('#model').value;$('#model').replaceChildren();addModelOption('auto');$('#model').options[0].textContent='Newest Flash model (automatic)';
+ out.forEach(addModelOption);$('#model').value=[...$('#model').options].some(o=>o.value===keep)?keep:'auto';
+ autoModel=out.find(id=>/flash/.test(id)&&!/lite/.test(id))||out[0]||'';
+ return out;
+}
+async function pickModel(){const v=$('#model').value;if(v!=='auto')return v;if(!autoModel)await loadModels();if(!autoModel)throw {msg:'No Gemini model that can read photos is available for this key.'};return autoModel}
 function keyState(){
  $('#keySum').textContent=apiKey?'Body language reading is on · settings':'Set up body language reading';
- $('#apiKey').value='';$('#apiKey').placeholder=apiKey?'Saved (ends '+apiKey.slice(-4)+')':'sk-ant-…';
+ $('#apiKey').value='';$('#apiKey').placeholder=apiKey?'Saved (ends '+apiKey.slice(-4)+')':'AIza…';
  $('#clearKey').hidden=!apiKey;
 }
 keyState();
-$('#saveKey').addEventListener('click',()=>{const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v)}ls.set(MODK,$('#model').value);client=null;keyState();$('#keyMsg').textContent=apiKey?'Saved on this phone.':'Paste a key first.';if(apiKey)$('#keyBox').open=false});
+$('#saveKey').addEventListener('click',async()=>{
+ const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v);autoModel=''}ls.set(MODK,$('#model').value);client=null;keyState();
+ if(!apiKey){$('#keyMsg').textContent='Paste a key first.';return}
+ $('#keyMsg').textContent='Checking the key with Google…';
+ try{const ms=await loadModels();$('#keyMsg').textContent=ms.length?`Saved on this phone. Using ${autoModel} unless you pick another model.`:'Saved, but this key has no Gemini models that can read photos.'}
+ catch(e){$('#keyMsg').textContent=/API key|PERMISSION|401|403/i.test(String(e?.message||e?.status))?'Google didn’t accept that key. Check you copied all of it.':'Saved, but Google couldn’t be reached to check it.'}
+});
 $('#clearKey').addEventListener('click',()=>{apiKey='';ls.set(KEYK,'');client=null;keyState();$('#keyMsg').textContent='Key removed from this phone.'});
-$('#model').addEventListener('change',()=>ls.set(MODK,$('#model').value));
+$('#model').addEventListener('change',()=>ls.set(MODK,$('#model').value==='auto'?'':$('#model').value));
 async function getClient(){
  if(!apiKey)return null;if(client&&clientKey===apiKey)return client;
- const {default:Anthropic}=await import('./vendor/anthropic-sdk.mjs');
- client=new Anthropic({apiKey,dangerouslyAllowBrowser:true});clientKey=apiKey;return client;
+ const {GoogleGenAI}=await import('./vendor/google-genai.mjs');
+ client=new GoogleGenAI({apiKey});clientKey=apiKey;return client;
 }
 async function startCam(){
  try{cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:960}}})}
@@ -556,9 +579,9 @@ function soundSummary(){
 }
 async function readBody(shot,withSound){
  const out=$('#bodyReason');
- if(!apiKey){out.textContent='Add your Anthropic API key under “Set up body language reading” and Claude will read your cat’s body language too.';return}
+ if(!apiKey){out.textContent='Add your free Gemini API key under “Set up body language reading” and Gemini will read your cat’s body language too.';return}
  if(looking||Date.now()-lastLook<2500)return;
- looking=true;lastLook=Date.now();$('#looking').hidden=false;out.textContent='Claude is looking at the photo…';
+ looking=true;lastLook=Date.now();$('#looking').hidden=false;out.textContent='Gemini is looking at the photo…';
  const img=$('#shot');img.src=shot;img.hidden=false;
  const ctxNames=[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')||'none given';
  const prompt=`You are reading a cat's body language for a playful cat-translator app. The photo was taken by the owner's phone camera ${withSound?'as the cat made a sound':'just now, with no sound'}.
@@ -571,20 +594,21 @@ Signs of fear or aggression (flattened or sideways ears, puffed tail, arched bac
 "reason" is one plain sentence naming the cues that decided it.
 If no cat is visible, set cat_visible to false and meaning to "unknown", and say so in "reason".`;
  try{
-  const c=await getClient(),model=$('#model').value;
-  const params={model,max_tokens:4000,output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},
-   messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:shot.split(',')[1]}},{type:'text',text:prompt}]}]};
-  const r=model==='claude-opus-5-5'
-   ?await c.beta.messages.create({...params,betas:['server-side-fallback-2026-07-01'],fallbacks:'default'})
-   :await c.messages.create(params);
-  if(r.stop_reason==='refusal')throw {msg:'Claude declined to read this photo. Try another angle.'};
-  if(r.stop_reason==='max_tokens')throw {msg:'Claude’s answer was cut off. Try again.'};
-  const txt=r.content.filter(b=>b.type==='text').map(b=>b.text).join('');
-  let j;try{j=JSON.parse(txt)}catch(e){throw {msg:'Claude’s answer couldn’t be read. Try again.'}}
+  const c=await getClient(),model=await pickModel();
+  const r=await c.models.generateContent({model,
+   contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:shot.split(',')[1]}},{text:prompt}]}],
+   config:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,maxOutputTokens:4000}});
+  if(r.promptFeedback?.blockReason)throw {msg:'Gemini declined to read this photo. Try another angle.'};
+  const fin=r.candidates?.[0]?.finishReason;
+  if(fin==='MAX_TOKENS')throw {msg:'Gemini’s answer was cut off. Try again.'};
+  if(fin&&fin!=='STOP')throw {msg:'Gemini declined to read this photo. Try another angle.'};
+  let j;try{j=JSON.parse(r.text||'')}catch(e){throw {msg:'Gemini’s answer couldn’t be read. Try again.'}}
   showBody(j,withSound);
  }catch(e){
   const st=e?.status;
-  out.textContent=e?.msg||(st===401?'That API key didn’t work. Check it under the settings.':st===429?'Too many looks at once. Wait a moment and try again.':st===400?'Anthropic turned down the request: '+String(e.message||'').slice(0,160):'Couldn’t reach Claude. Check your connection.');
+  const em=String(e?.message||'');
+  if(st===404)autoModel='';
+  out.textContent=e?.msg||(/API key not valid|API_KEY_INVALID/i.test(em)||st===401||st===403?'Google didn’t accept your API key. Check it under the settings.':st===429?'You’ve hit Gemini’s free limit for now. Wait a minute and try again, or pick another model in settings.':st===404?'That Gemini model isn’t available any more. Try again and the newest one will be picked.':st===400?'Google turned down the request: '+em.slice(0,160):'Couldn’t reach Gemini. Check your connection.');
   if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);
  }finally{looking=false;$('#looking').hidden=true}
 }

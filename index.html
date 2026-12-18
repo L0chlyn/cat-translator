@@ -74,6 +74,7 @@ details{margin-top:6px}summary{cursor:pointer;font-weight:700;min-height:44px;di
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:14px}
 .thumbs figure{margin:0;font-size:13px;line-height:1.2}.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
 .thumbs figcaption{margin-top:3px;color:var(--soft)}
+#upd{display:block;position:fixed;left:0;right:0;bottom:0;z-index:9;background:#1d1a21;color:#fff;padding:12px 16px;text-align:center;font-weight:600}
 .keyok{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--bg);font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 button{font:700 15px Nunito,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
@@ -248,6 +249,10 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
    <div class="bars" id="learned" style="margin-top:14px"></div>
    <div class="thumbs" id="thumbs"></div>
    <div class="row"><button type="button" id="forget" hidden>Forget everything it learned</button></div>
+   <h3 style="margin:22px 0 4px;font-size:17px">Keep what it learned</h3>
+   <p class="note" id="backupNote" style="margin:0">Save a backup file now and then. To move to the Android app, save one here and load it there.</p>
+   <div class="row"><button type="button" id="saveBackup">Save a backup file</button><button type="button" id="loadBackup">Load a backup file</button><input type="file" id="backupFile" hidden></div>
+   <p class="note" id="backupMsg"></p>
   </div>
  </div>
 </section>
@@ -271,9 +276,13 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
  </div>
 </section>
 
+<a id="upd" hidden href="https://github.com/L0chlyn/cat-translator/releases/latest/download/cat-translator.apk">A new version of the app is ready. Tap to download it, then open the file to update.</a>
 <script>
 {
-const BUILD='9';
+const BUILD='10';
+/* Running inside the Android app? Then native plugins are reachable through the Capacitor bridge. */
+const NATIVE=!!window.Capacitor?.isNativePlatform?.();
+const nat=(plugin,method,opts={})=>window.Capacitor.nativePromise(plugin,method,opts);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -499,11 +508,12 @@ function play(){
  const sc=$('#scene');sc.classList.add('talk');srcNode.onended=()=>sc.classList.remove('talk');srcNode.start()}catch(e){}
 }
 $('#play').addEventListener('click',play);
-const hasSynth='speechSynthesis' in window;
+const hasSynth=NATIVE||'speechSynthesis' in window;
 async function say(text){
  hush(400+text.length*90);
  if(tts){try{await tts.speak(text,{voice:'airy'})}catch(e){}hush(500);return}
  if(!hasSynth)return;
+ if(NATIVE){const sc=$('#scene');sc.classList.add('talk');try{await nat('TextToSpeech','speak',{text,lang:'en-US',rate:1.05,pitch:1.4})}catch(e){}sc.classList.remove('talk');hush(500);return}
  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.05;u.pitch=1.4;
   const sc=$('#scene');sc.classList.add('talk');u.onend=u.onerror=()=>{sc.classList.remove('talk');hush(500)};speechSynthesis.speak(u)}catch(e){}
 }
@@ -543,7 +553,7 @@ async function startLive(){
  live={stream,sp,src};requestAnimationFrame(tick);
  loadOD();
  if($('#useCam').checked)await startCam();
- try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+ if(NATIVE)nat('KeepAwake','keepAwake').catch(()=>{});else try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
  $('#listen').textContent='Stop listening';$('#listen').setAttribute('aria-pressed','true');$('#scene').classList.add('ears');
  $('#liveMsg').textContent='Listening. Waiting for a meow…';
  if(!cur||curName.startsWith('Sample')){$('#bubble').firstChild.textContent='Listening…';$('#bubbleSub').textContent=`Go on, ${catName()}, say something.`}
@@ -551,7 +561,7 @@ async function startLive(){
 function stopLive(){
  stopCam();
  if(!live)return;live.stream.getTracks().forEach(t=>t.stop());live.sp.disconnect();live.src.disconnect();live=null;
- try{wake?.release()}catch(e){}wake=null;
+ try{wake?.release()}catch(e){}wake=null;if(NATIVE)nat('KeepAwake','allowSleep').catch(()=>{});
  $('#lvl').style.width='0';$('#lvl').classList.remove('hot');
  $('#listen').textContent='Start listening';$('#listen').setAttribute('aria-pressed','false');$('#scene').classList.remove('ears');
  $('#liveMsg').textContent='Stopped. Tap to listen again.';
@@ -602,9 +612,10 @@ function keyState(editing){
 }
 /* a second copy of the key in IndexedDB, in case the browser clears localStorage */
 const keyDb=()=>new Promise((res,rej)=>{const q=indexedDB.open('catTranslatorKeys',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
-async function keyBackup(v){try{const d=await keyDb();const t=d.transaction('kv','readwrite');v?t.objectStore('kv').put(v,'gemini'):t.objectStore('kv').delete('gemini')}catch(e){}}
+async function keyBackup(v){if(NATIVE)nat('Filesystem','writeFile',{path:'settings.json',directory:'DATA',encoding:'utf8',data:JSON.stringify({geminiKey:v||''})}).catch(()=>{});try{const d=await keyDb();const t=d.transaction('kv','readwrite');v?t.objectStore('kv').put(v,'gemini'):t.objectStore('kv').delete('gemini')}catch(e){}}
 async function keyRestore(){try{const d=await keyDb();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get('gemini');q.onsuccess=()=>res(q.result||'');q.onerror=()=>res('')})}catch(e){return ''}}
-(async()=>{if(!apiKey){const v=await keyRestore();if(v){apiKey=v;ls.set(KEYK,v);keyState()}}else keyBackup(apiKey)})();
+(async()=>{if(!apiKey&&NATIVE){try{const r=await nat('Filesystem','readFile',{path:'settings.json',directory:'DATA',encoding:'utf8'});const v=JSON.parse(r.data).geminiKey;if(v){apiKey=v;ls.set(KEYK,v);keyBackup(v);keyState();return}}catch(e){}}
+ if(!apiKey){const v=await keyRestore();if(v){apiKey=v;ls.set(KEYK,v);keyState()}}else keyBackup(apiKey)})();
 $('#changeKey').addEventListener('click',()=>{keyState(true);$('#apiKey').focus()});
 keyState();
 $('#saveKey').addEventListener('click',async()=>{
@@ -653,7 +664,7 @@ async function readBody(shot,withSound){
  const img=$('#shot');img.src=shot;img.hidden=false;
  let view=null,pred=null;
  if(OD?.ready()&&$('#onDevice').checked){try{const im=new Image();im.src=shot;await im.decode();view=OD.seeImage(im);pred=OD.predict(view.emb,looks,CATS.map(c=>c.id))}catch(e){view=null}}
- if(view)curLook={id:'l'+Date.now(),at:Date.now(),emb:view.emb,thumb:view.thumb,label:null,src:null};
+ if(view)curLook={id:'l'+Date.now(),at:Date.now(),emb:view.emb,thumb:view.thumb,crop:view.crop,label:null,src:null};
  const mode=$('#askMode').value,sure=pred?.ready&&pred.conf>=0.7&&view?.catFound;
  if(!apiKey||mode==='never'||(mode==='unsure'&&sure)){looking=false;phoneOnly(view,pred,withSound);return}
  $('#looking').hidden=false;out.textContent='Gemini is looking at the photo…';
@@ -729,6 +740,7 @@ function loadOD(){
   OD=m;ls.set('catTranslator.odLoaded','1');
   try{looks=await m.allLooks()}catch(e){looks=[]}
   renderLearned();msg.textContent='On-phone models ready: cat-sound check and photo learning.';
+  await relearn(m);renderLearned();
   return m;
  })().catch(e=>{odLoading=null;msg.textContent='The on-phone models couldn’t load on this browser, so only the basic sound reading is used.';return null});
  return odLoading;
@@ -745,7 +757,7 @@ function learnFromGemini(j,view,pred,withSound){
   if(pred?.ready)agreeLog(pred.top===j.meaning);
   Object.assign(curLook,{label:j.meaning,src:'gemini',conf:j.confidence});
   if(!looks.includes(curLook))looks.push(curLook);
-  OD.saveLook(curLook).catch(()=>{});
+  OD.saveLook(curLook).catch(()=>{});changed();
  }
  if(withSound&&cur&&!cur.taught&&!cur.gemEx)cur.gemEx=addSoundExample(j.meaning,0.5,'gemini');
  renderLearned();
@@ -791,7 +803,7 @@ $('#teach').addEventListener('click',async e=>{
  if(curLook&&OD&&!curLook.byYou){
   Object.assign(curLook,{label,src:'you',conf:'high',byYou:1});
   if(!looks.includes(curLook))looks.push(curLook);
-  OD.saveLook(curLook).catch(()=>{});photoMsg=' The phone learned from the photo too.';
+  OD.saveLook(curLook).catch(()=>{});changed();photoMsg=' The phone learned from the photo too.';
  }
  if(!cur||cur.taught){renderLearned();$('#teachMsg').textContent=photoMsg?`Got it: that was ${name}.`+photoMsg:'Already learned this one. Wait for the next sound to teach more.';return}
  if(cur.gemEx){examples=examples.filter(x=>x!==cur.gemEx);cur.gemEx=null}
@@ -809,14 +821,91 @@ $('#forget').addEventListener('click',async()=>{
  if(!armed){armed=true;b.textContent='Tap again to forget them all';b.classList.add('warn');setTimeout(()=>{armed=false;b.textContent='Forget everything it learned';b.classList.remove('warn')},4000);return}
  armed=false;b.textContent='Forget everything it learned';b.classList.remove('warn');
  const gone=examples;examples=[];looks=[];curLook=null;ls.set(AGK,'');try{await OD?.forgetLooks()}catch(err){}renderLearned();
- if(local)saveLocal();
+ if(local)saveLocal();changed();
  if(db&&uid)for(const e of gone)if(e.id)try{await db.doc(`data/users/${uid}/${e.id}`).delete()}catch(err){}
  $('#teachMsg').textContent='Everything it learned has been forgotten.';
 });
 const KEY='catTranslator.v1';let local=false;
-function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({name:$('#catName').value.trim().slice(0,40),examples:examples.map(({feat,label,ctx,src,at,w,by})=>({feat,label,ctx,src,at,w,by}))}))}catch(e){}}
+function saveLocal(){changed();try{localStorage.setItem(KEY,JSON.stringify({name:$('#catName').value.trim().slice(0,40),examples:examples.map(({feat,label,ctx,src,at,w,by})=>({feat,label,ctx,src,at,w,by}))}))}catch(e){}}
 function loadLocal(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');local=true;if(!v)return;if(v.name&&!$('#catName').value)$('#catName').value=String(v.name);if(Array.isArray(v.examples))examples=v.examples.filter(e=>Array.isArray(e.feat)&&CATS.some(x=>x.id===e.label));setNames();renderLearned()}catch(e){local=false}}
 async function saveName(){if(local){saveLocal();return}if(!db||!uid||!loaded)return;try{await db.doc(`data/users/${uid}/profile`).set({k:'profile',name:$('#catName').value.trim().slice(0,40)})}catch(e){}}
+
+/* ---------- backups ---------- */
+// One JSON file with everything it learned (never the API key).
+// Photo memories keep a 224px crop, so fingerprints can be rebuilt on any phone.
+async function backupData(){
+ let all=looks;if(OD){try{all=await OD.allLooks()}catch(e){}}
+ else{try{const m=await import('./ondevice.mjs?v='+BUILD);all=await m.allLooks()}catch(e){}}
+ return {app:'cat-translator',format:1,savedAt:new Date().toISOString(),build:BUILD,
+  name:$('#catName').value.trim().slice(0,40),
+  examples:examples.map(({feat,label,ctx,src,at,w,by})=>({feat,label,ctx,src,at,w,by})),
+  looks:all.filter(l=>l.label).map(({id,at,crop,thumb,label,src,conf,byYou})=>({id,at,label,src,conf,byYou,crop:crop||undefined,thumb:crop?undefined:thumb})),
+  agree:agreeLog(),askMode:ls.get(ASKK)||''};
+}
+const picOk=u=>typeof u==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+async function smallThumb(u){const img=new Image();img.src=u;await img.decode();const c=document.createElement('canvas'),k=96/Math.max(img.width,img.height);c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.7)}
+async function importBackup(d){
+ if(!d||d.app!=='cat-translator'||!Array.isArray(d.examples))throw new Error('That isn’t a cat translator backup file.');
+ if(d.name&&!$('#catName').value.trim())$('#catName').value=String(d.name).slice(0,40);
+ const have=new Set(examples.map(e=>e.at+'|'+e.label));let ns=0;
+ for(const e of d.examples){if(!Array.isArray(e?.feat)||!e.feat.every(Number.isFinite)||!CATS.some(c=>c.id===e.label)||have.has(e.at+'|'+e.label))continue;
+  examples.push({k:'clip',feat:e.feat,label:e.label,ctx:Array.isArray(e.ctx)?e.ctx.filter(x=>typeof x==='string'):[],src:String(e.src||'').slice(0,80),at:+e.at||Date.now(),w:typeof e.w==='number'?e.w:undefined,by:e.by==='gemini'?'gemini':undefined});ns++}
+ let m=OD;if(!m){try{m=await import('./ondevice.mjs?v='+BUILD)}catch(e){}}
+ const old=m?await m.allLooks().catch(()=>[]):[],ids=new Set(old.map(l=>l.id)),add=[];
+ for(const l of Array.isArray(d.looks)?d.looks:[]){
+  if(!l||typeof l.id!=='string'||ids.has(l.id)||!CATS.some(c=>c.id===l.label))continue;
+  const crop=picOk(l.crop)?l.crop:undefined,pic=crop||(picOk(l.thumb)?l.thumb:null);if(!pic)continue;
+  let thumb=pic;try{if(crop)thumb=await smallThumb(crop)}catch(e){}
+  add.push({id:l.id,at:+l.at||Date.now(),label:l.label,src:l.src==='you'?'you':'gemini',conf:['high','medium','low'].includes(l.conf)?l.conf:'medium',byYou:l.byYou?1:undefined,crop,thumb,emb:null});
+ }
+ if(add.length&&m)await m.saveLooks(add);
+ if(Array.isArray(d.agree)&&!agreeLog().length)ls.set(AGK,JSON.stringify(d.agree.filter(x=>x===0||x===1).slice(-30)));
+ if(['always','unsure','never'].includes(d.askMode)&&!ls.get(ASKK)){ls.set(ASKK,d.askMode);$('#askMode').value=d.askMode}
+ local=true;saveLocal();setNames();
+ if(OD){looks=await OD.allLooks().catch(()=>looks);await relearn(OD)}else if(add.length){$('#onDevice').checked=true;loadOD()}
+ renderLearned();changed();
+ return {ns,np:add.length};
+}
+// Photo memories from a backup arrive without fingerprints: rebuild them from the crops.
+async function relearn(m){
+ const todo=looks.filter(l=>!l.emb&&(l.crop||l.thumb));if(!todo.length)return;
+ let n=0;
+ for(const l of todo){try{l.emb=await m.embedPicture(l.crop||l.thumb);if(l.emb){await m.saveLook(l);n++}}catch(e){}
+  if(n&&n%10===0)$('#odMsg').textContent=`Relearning photos from your backup… ${n} of ${todo.length}`}
+ $('#odMsg').textContent=`Relearned ${n} photo${n===1?'':'s'} from your backup.`;
+}
+$('#saveBackup').addEventListener('click',async()=>{
+ const msg=$('#backupMsg');msg.textContent='Preparing…';
+ try{
+  const d=await backupData(),txt=JSON.stringify(d),name=`cat-translator-backup-${d.savedAt.slice(0,10)}.json`;
+  if(NATIVE){await nat('Filesystem','writeFile',{path:'Cat translator/'+name,directory:'DOCUMENTS',encoding:'utf8',recursive:true,data:txt});msg.textContent=`Saved to Documents/Cat translator/${name} on this phone.`;return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  msg.textContent=`Saved ${name} (${d.examples.length} sounds, ${d.looks.length} photos) to your downloads.`;
+ }catch(e){msg.textContent='Couldn’t save the backup: '+(e?.message||e)}
+});
+$('#loadBackup').addEventListener('click',()=>$('#backupFile').click());
+$('#backupFile').addEventListener('change',async e=>{
+ const f=e.target.files?.[0];e.target.value='';if(!f)return;const msg=$('#backupMsg');msg.textContent='Loading…';
+ try{const r=await importBackup(JSON.parse(await f.text()));msg.textContent=`Loaded ${r.ns} new sound${r.ns===1?'':'s'} and ${r.np} new photo${r.np===1?'':'s'}. Anything it already knew was kept.`}
+ catch(err){msg.textContent=err?.message?.includes('backup')?err.message:'That file couldn’t be read as a backup.'}
+});
+// In the Android app, everything is also written to files Android backs up to your Google account.
+let bkT=null,bkTurn=0;
+function changed(){if(!NATIVE)return;clearTimeout(bkT);bkT=setTimeout(writeNativeBackup,4000)}
+async function writeNativeBackup(){
+ try{const d=await backupData();bkTurn=bkTurn===1?2:1;
+  const txt=JSON.stringify(d);await nat('Filesystem','writeFile',{path:`learned-${bkTurn}.json`,directory:'DATA',encoding:'utf8',data:txt});
+  if(txt.length>11e6)$('#backupNote').textContent='What it has learned is getting too big for Android’s automatic Google backup (25 MB). Save a backup file now and then and keep it somewhere safe, like Google Drive.'}catch(e){}
+}
+async function nativeRestore(){
+ if(!NATIVE)return;
+ let best=null;
+ for(const t of [1,2]){try{const r=await nat('Filesystem','readFile',{path:`learned-${t}.json`,directory:'DATA',encoding:'utf8'});const d=JSON.parse(r.data);if(!best||d.savedAt>best.d.savedAt)best={d,t}}catch(e){}}
+ if(!best)return;bkTurn=best.t;
+ if(localStorage.getItem(KEY))return; // app data is still here; files are just the safety copy
+ try{const r=await importBackup(best.d);$('#backupMsg').textContent=`Restored ${r.ns} sounds and ${r.np} photos from this phone’s backup.`}catch(e){}
+}
+if(NATIVE)$('#backupNote').textContent='This app also keeps a copy that Android backs up to your Google account. Saving a file now and then is extra insurance.';
 
 /* ---------- capabilities ---------- */
 (async()=>{
@@ -836,12 +925,14 @@ async function saveName(){if(local){saveLocal();return}if(!db||!uid||!loaded)ret
 
 setNames();renderLearned();renderHist();
 if(ls.get('catTranslator.odLoaded')&&!inClaude())loadOD();
+nativeRestore();
 async function checkUpdate(){
  if(inClaude())return;
+ if(NATIVE){try{const v=String((await (await fetch('https://l0chlyn.github.io/cat-translator/version.json',{cache:'no-store'})).json()).build||'');$('#upd').hidden=!(v&&+v>+BUILD)}catch(e){}return}
  try{const v=String((await (await fetch('./version.json',{cache:'no-store'})).json()).build||'');
   if(v&&v!==BUILD&&!live&&sessionStorage.getItem('catTranslator.reloadedFor')!==v){sessionStorage.setItem('catTranslator.reloadedFor',v);location.replace(location.pathname+'?v='+v)}}catch(e){}
 }
-if('serviceWorker' in navigator&&!inClaude())navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&!inClaude()&&!NATIVE)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 synth('rise').then(b=>run(b,'Sample: rising meow')).then(()=>status('Showing a sample sound made by this page. Tap Start listening and hold your phone near your cat.')).catch(()=>{$('#bubble').firstChild.textContent='Drop in a recording of your cat.'});
 }

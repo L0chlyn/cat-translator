@@ -89,7 +89,21 @@ export function seeImage(img) {
   const t = document.createElement('canvas'), ts = 96 / Math.max(c.width, c.height);
   t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts);
   t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
-  return {catFound: !!d, catScore: d?.score || 0, emb, thumb: t.toDataURL('image/jpeg', 0.7)};
+  // A 224px copy of the crop is kept too, so the memory can be rebuilt from a backup.
+  const k2 = 224 / Math.max(c.width, c.height), cc = document.createElement('canvas');
+  cc.width = Math.round(c.width * k2); cc.height = Math.round(c.height * k2);
+  cc.getContext('2d').drawImage(c, 0, 0, cc.width, cc.height);
+  return {catFound: !!d, catScore: d?.score || 0, emb, thumb: t.toDataURL('image/jpeg', 0.7), crop: cc.toDataURL('image/jpeg', 0.8)};
+}
+
+// Rebuild a fingerprint from a saved crop (or the small thumbnail for older looks).
+export async function embedPicture(dataUrl) {
+  if (!embedder || !dataUrl) return null;
+  const img = new Image(); img.src = dataUrl; await img.decode();
+  const c = document.createElement('canvas'), k = 256 / Math.max(img.width, img.height);
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return Float32Array.from(embedder.embed(c).embeddings[0].floatEmbedding);
 }
 
 /* ---------- photo memory (IndexedDB on this phone) ---------- */
@@ -113,6 +127,7 @@ const tx = async (mode, fn) => {
 export const allLooks = () => tx('readonly', s => s.getAll());
 export const saveLook = look => tx('readwrite', s => s.put(look));
 export const forgetLooks = () => tx('readwrite', s => s.clear());
+export const saveLooks = looks => tx('readwrite', s => { for (const l of looks) s.put(l); });
 
 // Nearest neighbours by cosine similarity (embeddings are already normalised).
 // Your own labels count double; Gemini's count by its confidence.

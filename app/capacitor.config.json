@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.l0chlyn.cattranslator",
+  "appName": "Cat translator",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ff7a1a"
+  }
+}

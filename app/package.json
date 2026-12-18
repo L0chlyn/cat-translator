@@ -1,0 +1,20 @@
+{
+  "name": "cat-translator-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android app wrapper for the cat translator (Capacitor).",
+  "scripts": {
+    "copy-web": "node copy-web.mjs",
+    "sync": "node copy-web.mjs && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.7",
+    "@capacitor/core": "8.3.7",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor-community/keep-awake": "8.0.1",
+    "@capacitor-community/text-to-speech": "8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.7"
+  }
+}

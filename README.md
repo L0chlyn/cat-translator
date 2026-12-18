@@ -25,3 +25,19 @@ To install it as an app: on Android, Chrome menu ⋮ → **Install app** (it the
 
 - `index.html`: the whole app
 - `vendor/google-genai.mjs`: Google's official Gen AI SDK (`@google/genai` 3.7.0, web build), bundled for the browser with esbuild
+
+## Android app
+
+`app/` wraps the same files in a real Android app (Capacitor). Every push to `main`
+builds it in GitHub Actions and publishes it at
+https://github.com/L0chlyn/cat-translator/releases/latest/download/cat-translator.apk
+
+- What the app learns is also written to `learned-1.json` / `learned-2.json` in the
+  app's private files, which Android backs up to your Google account (see
+  `app/android/app/src/main/res/xml/`). After a reinstall or on a new phone, the app
+  restores from them and rebuilds its photo memory from the saved crops.
+- "Save a backup file" / "Load a backup file" move everything between the website
+  and the app. The API key is never put in backup files.
+- The app is signed with `app/cat-translator.keystore`. Its password is only in the
+  repository secret `ANDROID_KEYSTORE_PASSWORD`. Keep that password safe: updates and
+  Google backup restores only work for apps signed with the same key.

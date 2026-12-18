@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: the same files go to the Google account backup and to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="learned-1.json" />
+        <include domain="file" path="learned-2.json" />
+        <include domain="file" path="settings.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="learned-1.json" />
+        <include domain="file" path="learned-2.json" />
+        <include domain="file" path="settings.json" />
+    </device-transfer>
+</data-extraction-rules>

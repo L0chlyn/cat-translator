@@ -14,6 +14,7 @@
 --cat:#2b2230;--catlit:#4a3d52;--pink:#ff4f8b;--panel:light-dark(#fff4ea,#271d19);--line:light-dark(#f0dccb,#3d2c25)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.bubble{font-family:Fredoka,Nunito,system-ui,sans-serif;font-weight:600;line-height:1.05}
@@ -65,6 +66,7 @@ details{margin-top:6px}summary{cursor:pointer;font-weight:700;min-height:44px;di
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:14px}
 .thumbs figure{margin:0;font-size:13px;line-height:1.2}.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
 .thumbs figcaption{margin-top:3px;color:var(--soft)}
+.keyok{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--bg);font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 button{font:700 15px Nunito,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--hero)}
@@ -145,9 +147,10 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
     <details id="keyBox"><summary id="keySum">Set up body language reading</summary>
      <p class="note" style="margin-top:0">Body language is read by Google’s Gemini, using your own Gemini API key. Get one at aistudio.google.com: sign in, then tap “Get API key”. It’s kept only in this browser on this phone and sent only to Google. If your key is on Gemini’s free tier, Google may use what you send, including these photos, to improve its products.</p>
-     <label class="fld" for="apiKey">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+     <p class="keyok" id="keyOk" hidden></p>
+     <label class="fld" for="apiKey" id="keyEntry">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
      <label class="fld" for="model">Model<select id="model"><option value="auto">Newest Pro model (automatic)</option></select></label>
-     <div class="row"><button type="button" class="main" id="saveKey">Save</button><button type="button" id="clearKey">Remove key</button></div>
+     <div class="row"><button type="button" class="main" id="saveKey">Save</button><button type="button" id="changeKey" hidden>Change key</button><button type="button" id="clearKey">Remove key</button></div>
      <p class="note" id="keyMsg"></p>
     </details>
     <details id="more"><summary>Or add a recording</summary>
@@ -236,7 +239,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 
 <script>
 {
-const BUILD='6';
+const BUILD='7';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -554,20 +557,30 @@ async function loadModels(){
  return out;
 }
 async function pickModel(){const v=$('#model').value;if(v!=='auto')return v;if(!autoModel)await loadModels();if(!autoModel)throw {msg:'No Gemini model that can read photos is available for this key.'};return autoModel}
-function keyState(){
- $('#keySum').textContent=apiKey?'Body language reading is on · settings':'Set up body language reading';
- $('#apiKey').value='';$('#apiKey').placeholder=apiKey?'Saved (ends '+apiKey.slice(-4)+')':'AIza…';
- $('#clearKey').hidden=!apiKey;
+function keyState(editing){
+ const has=!!apiKey,show=!has||editing;
+ $('#keySum').textContent=has?'Body language reading is on · settings':'Set up body language reading';
+ $('#apiKey').value='';$('#apiKey').placeholder='AIza…';
+ $('#keyOk').hidden=!has||editing;
+ $('#keyOk').textContent=has?`Your key is saved on this phone (it ends in ${apiKey.slice(-4)}). You won’t need to enter it again.`:'';
+ $('#keyEntry').hidden=!show;$('#saveKey').hidden=!show;
+ $('#changeKey').hidden=!has||editing;$('#clearKey').hidden=!has;
 }
+/* a second copy of the key in IndexedDB, in case the browser clears localStorage */
+const keyDb=()=>new Promise((res,rej)=>{const q=indexedDB.open('catTranslatorKeys',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+async function keyBackup(v){try{const d=await keyDb();const t=d.transaction('kv','readwrite');v?t.objectStore('kv').put(v,'gemini'):t.objectStore('kv').delete('gemini')}catch(e){}}
+async function keyRestore(){try{const d=await keyDb();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get('gemini');q.onsuccess=()=>res(q.result||'');q.onerror=()=>res('')})}catch(e){return ''}}
+(async()=>{if(!apiKey){const v=await keyRestore();if(v){apiKey=v;ls.set(KEYK,v);keyState()}}else keyBackup(apiKey)})();
+$('#changeKey').addEventListener('click',()=>{keyState(true);$('#apiKey').focus()});
 keyState();
 $('#saveKey').addEventListener('click',async()=>{
- const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v);autoModel='';ls.set('catTranslator.proBlocked','')}ls.set(MODK,$('#model').value);client=null;keyState();
+ const v=$('#apiKey').value.trim();if(v){apiKey=v;ls.set(KEYK,v);keyBackup(v);try{navigator.storage?.persist?.()}catch(e){}autoModel='';ls.set('catTranslator.proBlocked','')}ls.set(MODK,$('#model').value);client=null;keyState();
  if(!apiKey){$('#keyMsg').textContent='Paste a key first.';return}
  $('#keyMsg').textContent='Checking the key with Google…';
  try{const ms=await loadModels();$('#keyMsg').textContent=ms.length?`Saved on this phone. Using ${autoModel} unless you pick another model.`:'Saved, but this key has no Gemini models that can read photos.'}
  catch(e){$('#keyMsg').textContent=/API key|PERMISSION|401|403/i.test(String(e?.message||e?.status))?'Google didn’t accept that key. Check you copied all of it.':'Saved, but Google couldn’t be reached to check it.'}
 });
-$('#clearKey').addEventListener('click',()=>{apiKey='';ls.set(KEYK,'');client=null;keyState();$('#keyMsg').textContent='Key removed from this phone.'});
+$('#clearKey').addEventListener('click',()=>{apiKey='';ls.set(KEYK,'');keyBackup('');client=null;keyState();$('#keyMsg').textContent='Key removed from this phone.'});
 $('#model').addEventListener('change',()=>ls.set(MODK,$('#model').value==='auto'?'':$('#model').value));
 async function getClient(){
  if(!apiKey)return null;if(client&&clientKey===apiKey)return client;

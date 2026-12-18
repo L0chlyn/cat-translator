@@ -62,6 +62,9 @@ details{margin-top:6px}summary{cursor:pointer;font-weight:700;min-height:44px;di
 .cuelist{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0}
 .cuelist dt{font-weight:700}.cuelist dd{margin:0}
 #shot{display:block;width:100%;border-radius:20px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:14px}
+.thumbs figure{margin:0;font-size:13px;line-height:1.2}.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+.thumbs figcaption{margin-top:3px;color:var(--soft)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 button{font:700 15px Nunito,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--hero)}
@@ -135,6 +138,10 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
     <p class="note" id="liveMsg">Hold your phone near your cat. Each sound is translated as soon as it ends.</p>
     <label class="chk" for="useCam"><input type="checkbox" id="useCam" checked> Use the camera to read body language</label>
     <label class="chk" for="autoSpeak"><input type="checkbox" id="autoSpeak"> Say each translation out loud</label>
+    <label class="chk" for="onDevice"><input type="checkbox" id="onDevice" checked> Learn on this phone</label>
+    <label class="chk" for="catOnly"><input type="checkbox" id="catOnly" checked> Only react to cat sounds</label>
+    <label class="fld" for="askMode">Ask Gemini<select id="askMode"><option value="always">Every time: teaches the phone fastest</option><option value="unsure">Only when the phone is unsure</option><option value="never">Never: phone only</option></select></label>
+    <p class="note" id="odMsg"></p>
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
     <details id="keyBox"><summary id="keySum">Set up body language reading</summary>
      <p class="note" style="margin-top:0">Body language is read by Google’s Gemini, using your own Gemini API key. Get one at aistudio.google.com: sign in, then tap “Get API key”. It’s kept only in this browser on this phone and sent only to Google. If your key is on Gemini’s free tier, Google may use what you send, including these photos, to improve its products.</p>
@@ -199,9 +206,11 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
    <p class="note" id="teachMsg"></p>
   </div>
   <div>
-   <p style="margin:0"><span class="big" id="count">0</span> sounds learned from <span class="nm">your cat</span></p>
+   <p style="margin:0"><span class="big" id="count">0</span> sounds and <span class="big" id="photoCount">0</span> photos learned from <span class="nm">your cat</span></p>
+   <p class="note" id="agree"></p>
    <div class="bars" id="learned" style="margin-top:14px"></div>
-   <div class="row"><button type="button" id="forget" hidden>Forget all learned sounds</button></div>
+   <div class="thumbs" id="thumbs"></div>
+   <div class="row"><button type="button" id="forget" hidden>Forget everything it learned</button></div>
   </div>
  </div>
 </section>
@@ -227,6 +236,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 
 <script>
 {
+const BUILD='5';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -322,14 +332,15 @@ function heuristic(a){
 }
 const vec=a=>[Math.log(a.T+0.05),a.n/3,(a.f0||300)/800,a.slope/6,a.vr,Math.min(a.hf,1.5),a.low,Math.log(a.d+0.05)];
 function knn(v){
- const ds=examples.map(e=>({l:e.label,d:Math.hypot(...v.map((x,i)=>x-e.feat[i]))})).sort((p,q)=>p.d-q.d).slice(0,5);
+ const ds=examples.map(e=>({l:e.label,w:e.w??1,d:Math.hypot(...v.map((x,i)=>x-e.feat[i]))})).sort((p,q)=>p.d-q.d).slice(0,5);
  const o={};CATS.forEach(c=>o[c.id]=0.02);let s=0;
- for(const e of ds){const w=1/(e.d+0.15);o[e.l]=(o[e.l]||0)+w}
+ for(const e of ds){const w=e.w/(e.d+0.15);o[e.l]=(o[e.l]||0)+w}
  for(const k in o)s+=o[k];for(const k in o)o[k]/=s;return o;
 }
 function interpret(a){
  let p=heuristic(a),w=0;
  if(examples.length>=3){w=Math.min(examples.length/12,0.75);const k=knn(vec(a));for(const c in p)p[c]=(1-w)*p[c]+w*k[c]}
+ if(a.cs&&a.cs.cat>0.2){const k=a.cs.kind;if(k==='Purr')p.purr*=3;else if(k==='Hiss')p.hiss*=3;else{p.purr*=0.4;p.hiss*=0.4}}
  for(const c of ctx)for(const k in BOOST[c])p[k]*=BOOST[c][k];
  let s=0;for(const k in p)s+=p[k];for(const k in p)p[k]/=s;
  return {p,w};
@@ -352,6 +363,7 @@ function show(){
  $('#bars').innerHTML=ranked.map((c,i)=>`<div class="bar${i?'':' top1'}"><div><b>${c.name}</b><i>${c.gist}</i></div><div class="track"><div class="fill" style="width:${(c.v*100).toFixed(1)}%"></div></div><span class="pct">${Math.round(c.v*100)}%</span></div>`).join('');
  $('#basis').textContent=(res.w?`Blends the sound’s shape with ${examples.length} sounds you’ve labelled for ${catName()}.`:'Based on the sound’s shape alone. Label a few sounds below to personalise it.')+(ctx.size?` Adjusted for: ${[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')}.`:'');
  const cues=[`Lasted ${a.T.toFixed(1)} s in ${a.n} call${a.n>1?'s':''}.`];
+ if(a.cs)cues.push(a.cs.cat>0.1?`The phone’s sound model hears a cat: ${a.cs.kind.toLowerCase()} (${Math.round(a.cs.cat*100)}%).`:`The phone’s sound model isn’t sure this is a cat (top guess: ${a.cs.top.toLowerCase()}).`);
  if(a.vr>0.35&&a.f0){const sl=a.slope>1.5?`rose by ${a.slope.toFixed(0)} semitones, which is common in requests`:a.slope<-1.5?`fell by ${(-a.slope).toFixed(0)} semitones, which is common when a cat is uneasy`:'stayed fairly level';cues.push(`Clear pitch around ${Math.round(a.f0)} Hz that ${sl}.`)}
  else cues.push('No steady pitch, so it isn’t a typical meow.');
  if(a.low>0.35)cues.push('Most of the energy is a deep rumble under 200 Hz, the signature of a purr.');
@@ -384,23 +396,28 @@ function renderLearned(){
  const by={};examples.forEach(e=>by[e.label]=(by[e.label]||0)+1);
  const m=Math.max(1,...Object.values(by));
  $('#learned').innerHTML=examples.length?CATS.filter(c=>by[c.id]).map(c=>`<div class="bar"><div><b>${c.name}</b></div><div class="track"><div class="fill" style="width:${by[c.id]/m*100}%;background:var(--hero)"></div></div><span class="pct">${by[c.id]}</span></div>`).join(''):'<p class="note">Nothing yet. After each translation, pick what your cat really meant.</p>';
- $('#forget').hidden=!examples.length;
+ $('#photoCount').textContent=looks.filter(l=>l.label).length;
+ const shown=looks.filter(l=>l.label&&l.thumb).slice(-12).reverse();
+ $('#thumbs').innerHTML=shown.map(l=>`<figure><img src="${l.thumb.startsWith('data:image/jpeg')?l.thumb:''}" alt=""><figcaption>${CATS.find(c=>c.id===l.label)?.name||''}${l.src==='you'?' · you':''}</figcaption></figure>`).join('');
+ const a=agreeLog(),k=a.reduce((x,y)=>x+y,0);
+ $('#agree').textContent=a.length?`On the last ${a.length} photo${a.length>1?'s':''}, your phone’s model agreed with Gemini ${k} time${k===1?'':'s'}.`+(a.length>=15&&k/a.length>=0.8?' It’s doing well: try setting “Ask Gemini” to “Only when the phone is unsure”.':''):'';
+ $('#forget').hidden=!examples.length&&!looks.length;
 }
 function renderHist(){
  $('#hist').innerHTML=hist.length?hist.slice(0,8).map(h=>`<li><span>“${esc(h.line)}”</span><em>${esc(h.src)} · ${esc(h.cat)} · ${esc(h.time)}</em></li>`).join(''):'<li><em>Your translations will appear here.</em></li>';
 }
 
 /* ---------- loading sounds ---------- */
-async function run(buf,src,shot){
- curBuf=buf;curName=src;
- const a=analyze(buf);
+async function run(buf,src,shot,cs){
+ curBuf=buf;curName=src;curLook=null;
+ const a=analyze(buf);if(a&&cs)a.cs=cs;
  if(!a){cur=null;$('#bubble').firstChild.textContent='I couldn’t hear anything.';$('#bubbleSub').textContent='Try a louder or closer recording.';show();draw();return}
  cur={a,res:interpret(a)};show();
  const top=CATS.find(c=>c.id===cur.top);
  hist.unshift({line:cur.line,src,cat:top.name,time:new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})});renderHist();
  $('#play').disabled=false;$('#teachMsg').textContent=`What did ${catName()} actually mean?`;
  status('');
- if($('#autoSpeak').checked&&!src.startsWith('Sample')&&!(shot&&apiKey))say(cur.line);
+ if($('#autoSpeak').checked&&!src.startsWith('Sample')&&!shot)say(cur.line);
  if(shot)readBody(shot,true);
 }
 async function loadFile(file){
@@ -487,6 +504,7 @@ async function startLive(){
  };
  const tick=()=>{if(!live)return;$('#lvl').style.width=Math.min(100,Math.sqrt(shown)*220)+'%';requestAnimationFrame(tick)};
  live={stream,sp,src};requestAnimationFrame(tick);
+ loadOD();
  if($('#useCam').checked)await startCam();
  try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
  $('#listen').textContent='Stop listening';$('#listen').setAttribute('aria-pressed','true');$('#scene').classList.add('ears');
@@ -506,8 +524,10 @@ async function finish(chunks,len,sr){
  if(len<sr*0.12){$('#liveMsg').textContent='Listening. That was too short to read.';return}
  const b=audio().createBuffer(1,len,sr),d=b.getChannelData(0);let o=0;
  for(const c of chunks){if(o>=len)break;d.set(c.subarray(0,Math.min(c.length,len-o)),o);o+=c.length}
- const t=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
- await run(b,'Heard live',liveShot);liveShot=null;
+ let cs=null;
+ if(OD?.ready()){try{cs=OD.hearSound(d,sr)}catch(e){}}
+ if(cs&&$('#catOnly').checked&&cs.cat<0.1){liveShot=null;$('#liveMsg').textContent=`Heard ${cs.top.toLowerCase()}, not a cat, so I ignored it. Still listening…`;return}
+ await run(b,'Heard live',liveShot,cs);liveShot=null;
  if(live)$('#liveMsg').textContent='Listening. Waiting for the next sound…';
 }
 /* ---------- camera + body language ---------- */
@@ -580,10 +600,15 @@ function soundSummary(){
 }
 async function readBody(shot,withSound){
  const out=$('#bodyReason');
- if(!apiKey){out.textContent='Add your Gemini API key under “Set up body language reading” and Gemini will read your cat’s body language too.';return}
  if(looking||Date.now()-lastLook<2500)return;
- looking=true;lastLook=Date.now();$('#looking').hidden=false;out.textContent='Gemini is looking at the photo…';
+ looking=true;lastLook=Date.now();
  const img=$('#shot');img.src=shot;img.hidden=false;
+ let view=null,pred=null;
+ if(OD?.ready()&&$('#onDevice').checked){try{const im=new Image();im.src=shot;await im.decode();view=OD.seeImage(im);pred=OD.predict(view.emb,looks,CATS.map(c=>c.id))}catch(e){view=null}}
+ if(view)curLook={id:'l'+Date.now(),at:Date.now(),emb:view.emb,thumb:view.thumb,label:null,src:null};
+ const mode=$('#askMode').value,sure=pred?.ready&&pred.conf>=0.7&&view?.catFound;
+ if(!apiKey||mode==='never'||(mode==='unsure'&&sure)){looking=false;phoneOnly(view,pred,withSound);return}
+ $('#looking').hidden=false;out.textContent='Gemini is looking at the photo…';
  const ctxNames=[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')||'none given';
  const prompt=`You are reading a cat's body language for a playful cat-translator app. The photo was taken by the owner's phone camera ${withSound?'as the cat made a sound':'just now, with no sound'}.
 Sound analysis from the app: ${withSound?soundSummary():'none'}
@@ -608,7 +633,8 @@ If no cat is visible, set cat_visible to false and meaning to "unknown", and say
   if(fin==='MAX_TOKENS')throw {msg:'Gemini’s answer was cut off. Try again.'};
   if(fin&&fin!=='STOP')throw {msg:'Gemini declined to read this photo. Try another angle.'};
   let j;try{j=JSON.parse(r.text||'')}catch(e){throw {msg:'Gemini’s answer couldn’t be read. Try again.'}}
-  showBody(j,withSound);
+  showBody(j,withSound,pred);
+  learnFromGemini(j,view,pred,withSound);
  }catch(e){
   const st=e?.status;
   const em=String(e?.message||'');
@@ -617,10 +643,11 @@ If no cat is visible, set cat_visible to false and meaning to "unknown", and say
   if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);
  }finally{looking=false;$('#looking').hidden=true}
 }
-function showBody(j,withSound){
+function showBody(j,withSound,pred){
  const nm=CATS.find(c=>c.id===j.meaning);
  $('#bodyTitle').textContent=j.cat_visible?(nm?`Body language says: ${nm.name.toLowerCase()}`:'Body language: unclear'):'No cat in view';
- $('#bodyReason').textContent=String(j.reason||'')+usedNote;
+ const nmP=pred?.ready?CATS.find(c=>c.id===pred.top):null;
+ $('#bodyReason').textContent=String(j.reason||'')+usedNote+(nmP&&j.cat_visible&&nm?(pred.top===j.meaning?` Your phone’s model guessed the same (${nmP.name.toLowerCase()}).`:` Your phone’s model guessed ${nmP.name.toLowerCase()}; it’s learning from this.`):'');
  const dl=$('#bodyCues');dl.replaceChildren();
  for(const [k,lab] of [['ears','Ears'],['eyes','Eyes'],['tail','Tail'],['posture','Posture'],['confidence','Confidence']]){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=lab;dd.textContent=String(j[k]??'');dl.append(dt,dd);
@@ -635,6 +662,72 @@ function showBody(j,withSound){
  renderHist();
  if($('#autoSpeak').checked)say(line);
 }
+
+/* ---------- on-device learning ---------- */
+let OD=null,looks=[],curLook=null,odLoading=null;
+const AGK='catTranslator.agree',ASKK='catTranslator.askMode';
+if(ls.get(ASKK))$('#askMode').value=ls.get(ASKK);
+$('#askMode').addEventListener('change',()=>ls.set(ASKK,$('#askMode').value));
+function loadOD(){
+ if(odLoading)return odLoading;
+ if(!$('#onDevice').checked)return Promise.resolve(null);
+ const msg=$('#odMsg');
+ odLoading=(async()=>{
+  const m=await import('./ondevice.mjs?v='+BUILD);
+  msg.textContent='Getting the on-phone models ready (one-time download, about 60 MB)…';
+  await m.load(f=>msg.textContent=`Getting the on-phone models ready (one-time download, about 60 MB)… ${Math.round(f*100)}%`);
+  OD=m;ls.set('catTranslator.odLoaded','1');
+  try{looks=await m.allLooks()}catch(e){looks=[]}
+  renderLearned();msg.textContent='On-phone models ready: cat-sound check and photo learning.';
+  return m;
+ })().catch(e=>{odLoading=null;msg.textContent='The on-phone models couldn’t load on this browser, so only the basic sound reading is used.';return null});
+ return odLoading;
+}
+$('#onDevice').addEventListener('change',()=>{if($('#onDevice').checked)loadOD()});
+function agreeLog(v){let a=[];try{a=JSON.parse(ls.get(AGK)||'[]')}catch(e){}if(v!==undefined){a.push(v?1:0);a=a.slice(-30);ls.set(AGK,JSON.stringify(a))}return a}
+function addSoundExample(label,w,by){
+ const ex={k:'clip',feat:vec(cur.a),label,ctx:[...ctx],src:curName.slice(0,80),at:Date.now(),w,by};
+ examples.push(ex);if(local)saveLocal();return ex;
+}
+function learnFromGemini(j,view,pred,withSound){
+ if(!j.cat_visible||!CATS.some(c=>c.id===j.meaning))return;
+ if(view&&OD&&curLook&&!curLook.byYou){
+  if(pred?.ready)agreeLog(pred.top===j.meaning);
+  Object.assign(curLook,{label:j.meaning,src:'gemini',conf:j.confidence});
+  if(!looks.includes(curLook))looks.push(curLook);
+  OD.saveLook(curLook).catch(()=>{});
+ }
+ if(withSound&&cur&&!cur.taught&&!cur.gemEx)cur.gemEx=addSoundExample(j.meaning,0.5,'gemini');
+ renderLearned();
+}
+function phoneOnly(view,pred,withSound){
+ const out=$('#bodyReason'),dl=$('#bodyCues');dl.replaceChildren();
+ const speak=t=>{if($('#autoSpeak').checked&&t)say(t)};
+ if(!view){
+  $('#bodyTitle').textContent='Body language';
+  out.textContent=apiKey?'The on-phone models aren’t ready yet, and Gemini is set to “Never”.':'Add a Gemini API key to have Gemini teach the phone, or tap below what your cat meant to teach it yourself.';
+  if(withSound&&cur)speak(cur.line);return;
+ }
+ if(!view.catFound){$('#bodyTitle').textContent='No cat in view';out.textContent='The phone couldn’t find a cat in the picture, so this is from the sound only.';if(withSound&&cur)speak(cur.line);return}
+ if(!pred.ready){
+  $('#bodyTitle').textContent='The phone is still learning';
+  out.textContent=`It has learned ${pred.n} photo${pred.n===1?'':'s'} so far and needs at least 6, covering 2 moods. Tap below what your cat meant to teach it${apiKey?', or let Gemini teach it':''}.`;
+  if(withSound&&cur)speak(cur.line);return;
+ }
+ const nm=CATS.find(c=>c.id===pred.top);
+ $('#bodyTitle').textContent=`Your phone thinks: ${nm.name.toLowerCase()}`;
+ out.textContent=`This came from the model on your phone, which is ${Math.round(pred.conf*100)}% sure after learning ${pred.n} photos. Nothing was sent anywhere.`;
+ for(const [k,v] of [['Mood',nm.gist],['Confidence',Math.round(pred.conf*100)+'%'],['Read by','This phone']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;dl.append(dt,dd)}
+ let top=pred.top;
+ if(withSound&&cur){const m={};for(const c of CATS)m[c.id]=0.5*cur.res.p[c.id]+0.5*(pred.p[c.id]||0);top=Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]}
+ const t=CATS.find(c=>c.id===top),line=lineFor(top);
+ $('#bubble').firstChild.textContent=line;
+ $('#bubbleSub').textContent=`${withSound?'Sound + body language':'Body language'} · ${t.name} · read on this phone`;
+ if(cur&&withSound){cur.line=line;cur.top=top}
+ hist.unshift({line,src:withSound?'Heard + seen (phone)':'Seen (phone)',cat:t.name,time:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})});
+ if(withSound&&hist[1]&&hist[1].src==='Heard live')hist.splice(1,1);
+ renderHist();speak(line);
+}
 $('#lookNow').addEventListener('click',()=>{const s=grab();if(s)readBody(s,false)});
 $('#listen').addEventListener('click',()=>live?stopLive():startLive());
 document.addEventListener('visibilitychange',async()=>{if(live&&document.visibilityState==='visible'&&!wake)try{wake=await navigator.wakeLock?.request('screen')}catch(e){}});
@@ -642,12 +735,19 @@ $('#catName').addEventListener('input',()=>{setNames();if(cur)show()});
 let nameT;$('#catName').addEventListener('change',()=>{clearTimeout(nameT);nameT=setTimeout(saveName,300)});
 $('#teach').addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
- if(!cur){$('#teachMsg').textContent='Translate a sound first, then tell it what your cat meant.';return}
- if(cur.taught){$('#teachMsg').textContent='Already learned this one. Add another recording to teach more.';return}
- const ex={k:'clip',feat:vec(cur.a),label:b.dataset.t,ctx:[...ctx],src:curName.slice(0,80),at:Date.now()};
+ if(!cur&&!curLook){$('#teachMsg').textContent='Translate a sound or read a photo first, then tell it what your cat meant.';return}
+ const label=b.dataset.t,name=CATS.find(c=>c.id===label).name.toLowerCase();
+ let photoMsg='';
+ if(curLook&&OD&&!curLook.byYou){
+  Object.assign(curLook,{label,src:'you',conf:'high',byYou:1});
+  if(!looks.includes(curLook))looks.push(curLook);
+  OD.saveLook(curLook).catch(()=>{});photoMsg=' The phone learned from the photo too.';
+ }
+ if(!cur||cur.taught){renderLearned();$('#teachMsg').textContent=photoMsg?`Got it: that was ${name}.`+photoMsg:'Already learned this one. Wait for the next sound to teach more.';return}
+ if(cur.gemEx){examples=examples.filter(x=>x!==cur.gemEx);cur.gemEx=null}
+ const ex={k:'clip',feat:vec(cur.a),label,ctx:[...ctx],src:curName.slice(0,80),at:Date.now()};
  cur.taught=1;examples.push(ex);renderLearned();
- const name=CATS.find(c=>c.id===ex.label).name.toLowerCase();
- let msg=`Got it: that was ${name}.`;
+ let msg=`Got it: that was ${name}.`+photoMsg;
  if(db&&uid){try{const id='c'+ex.at;ex.id=id;await db.doc(`data/users/${uid}/${id}`).set(ex);msg+=' Saved to your account.'}catch(err){msg+=' Couldn’t save it, so it’ll be forgotten when you leave.'}}
  else if(local){saveLocal();msg+=' Saved on this phone.'}
  else msg+=' Not saved: this view can’t store data, so it’ll be forgotten when you leave.';
@@ -656,15 +756,15 @@ $('#teach').addEventListener('click',async e=>{
 let armed=false;
 $('#forget').addEventListener('click',async()=>{
  const b=$('#forget');
- if(!armed){armed=true;b.textContent='Tap again to forget them all';b.classList.add('warn');setTimeout(()=>{armed=false;b.textContent='Forget all learned sounds';b.classList.remove('warn')},4000);return}
- armed=false;b.textContent='Forget all learned sounds';b.classList.remove('warn');
- const gone=examples;examples=[];renderLearned();
+ if(!armed){armed=true;b.textContent='Tap again to forget them all';b.classList.add('warn');setTimeout(()=>{armed=false;b.textContent='Forget everything it learned';b.classList.remove('warn')},4000);return}
+ armed=false;b.textContent='Forget everything it learned';b.classList.remove('warn');
+ const gone=examples;examples=[];looks=[];curLook=null;ls.set(AGK,'');try{await OD?.forgetLooks()}catch(err){}renderLearned();
  if(local)saveLocal();
  if(db&&uid)for(const e of gone)if(e.id)try{await db.doc(`data/users/${uid}/${e.id}`).delete()}catch(err){}
- $('#teachMsg').textContent='All learned sounds forgotten.';
+ $('#teachMsg').textContent='Everything it learned has been forgotten.';
 });
 const KEY='catTranslator.v1';let local=false;
-function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({name:$('#catName').value.trim().slice(0,40),examples:examples.map(({feat,label,ctx,src,at})=>({feat,label,ctx,src,at}))}))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({name:$('#catName').value.trim().slice(0,40),examples:examples.map(({feat,label,ctx,src,at,w,by})=>({feat,label,ctx,src,at,w,by}))}))}catch(e){}}
 function loadLocal(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');local=true;if(!v)return;if(v.name&&!$('#catName').value)$('#catName').value=String(v.name);if(Array.isArray(v.examples))examples=v.examples.filter(e=>Array.isArray(e.feat)&&CATS.some(x=>x.id===e.label));setNames();renderLearned()}catch(e){local=false}}
 async function saveName(){if(local){saveLocal();return}if(!db||!uid||!loaded)return;try{await db.doc(`data/users/${uid}/profile`).set({k:'profile',name:$('#catName').value.trim().slice(0,40)})}catch(e){}}
 
@@ -685,6 +785,13 @@ async function saveName(){if(local){saveLocal();return}if(!db||!uid||!loaded)ret
 })();
 
 setNames();renderLearned();renderHist();
+if(ls.get('catTranslator.odLoaded')&&!inClaude())loadOD();
+async function checkUpdate(){
+ if(inClaude())return;
+ try{const v=String((await (await fetch('./version.json',{cache:'no-store'})).json()).build||'');
+  if(v&&v!==BUILD&&!live&&sessionStorage.getItem('catTranslator.reloadedFor')!==v){sessionStorage.setItem('catTranslator.reloadedFor',v);location.replace(location.pathname+'?v='+v)}}catch(e){}
+}
+checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 synth('rise').then(b=>run(b,'Sample: rising meow')).then(()=>status('Showing a sample sound made by this page. Tap Start listening and hold your phone near your cat.')).catch(()=>{$('#bubble').firstChild.textContent='Drop in a recording of your cat.'});
 }
 </script>

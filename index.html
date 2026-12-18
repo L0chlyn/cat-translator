@@ -137,9 +137,9 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
     <label class="chk" for="autoSpeak"><input type="checkbox" id="autoSpeak"> Say each translation out loud</label>
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
     <details id="keyBox"><summary id="keySum">Set up body language reading</summary>
-     <p class="note" style="margin-top:0">Body language is read by Google’s Gemini, using your own free API key. Get one at aistudio.google.com: sign in, then tap “Get API key”. It’s kept only in this browser on this phone and sent only to Google. On Gemini’s free tier, Google may use what you send, including these photos, to improve its products.</p>
+     <p class="note" style="margin-top:0">Body language is read by Google’s Gemini, using your own Gemini API key. Get one at aistudio.google.com: sign in, then tap “Get API key”. It’s kept only in this browser on this phone and sent only to Google. If your key is on Gemini’s free tier, Google may use what you send, including these photos, to improve its products.</p>
      <label class="fld" for="apiKey">API key<input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
-     <label class="fld" for="model">Model<select id="model"><option value="auto">Newest Flash model (automatic)</option></select></label>
+     <label class="fld" for="model">Model<select id="model"><option value="auto">Newest Pro model (automatic)</option></select></label>
      <div class="row"><button type="button" class="main" id="saveKey">Save</button><button type="button" id="clearKey">Remove key</button></div>
      <p class="note" id="keyMsg"></p>
     </details>
@@ -514,7 +514,7 @@ async function finish(chunks,len,sr){
 const KEYK='catTranslator.geminiKey',MODK='catTranslator.geminiModel';
 const ls={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 ls.set('catTranslator.apiKey','');ls.set('catTranslator.model','');
-let apiKey=ls.get(KEYK),client=null,clientKey='',looking=false,lastLook=0,autoModel='';
+let usedNote='',apiKey=ls.get(KEYK),client=null,clientKey='',looking=false,lastLook=0,autoModel='',flashModel='';
 function addModelOption(id){if(id&&![...$('#model').options].some(o=>o.value===id)){const o=document.createElement('option');o.value=id;o.textContent=id;$('#model').append(o)}}
 addModelOption(ls.get(MODK));if(ls.get(MODK))$('#model').value=ls.get(MODK);
 const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
@@ -524,11 +524,12 @@ async function loadModels(){
  for await(const m of pager){const id=String(m.name||'').replace(/^models\//,'');
   if(!/^gemini-/.test(id)||!(m.supportedActions||[]).includes('generateContent'))continue;
   if(/tts|image|audio|live|embed|robotics|computer|native/.test(id))continue;out.push(id)}
- const rank=id=>(/flash/.test(id)?2:/pro/.test(id)?1:0)*1000+ver(id)*10-(/lite/.test(id)?3:0)-(/preview|exp/.test(id)?1:0);
+ const rank=id=>(/pro/.test(id)?2:/flash/.test(id)?1:0)*1000+ver(id)*10-(/lite/.test(id)?3:0)-(/preview|exp/.test(id)?1:0);
  out.sort((a,b)=>rank(b)-rank(a));
- const keep=$('#model').value;$('#model').replaceChildren();addModelOption('auto');$('#model').options[0].textContent='Newest Flash model (automatic)';
+ const keep=$('#model').value;$('#model').replaceChildren();addModelOption('auto');$('#model').options[0].textContent='Newest Pro model (automatic)';
  out.forEach(addModelOption);$('#model').value=[...$('#model').options].some(o=>o.value===keep)?keep:'auto';
- autoModel=out.find(id=>/flash/.test(id)&&!/lite/.test(id))||out[0]||'';
+ autoModel=out.find(id=>/pro/.test(id)&&!/lite/.test(id))||out.find(id=>/flash/.test(id)&&!/lite/.test(id))||out[0]||'';
+ flashModel=out.find(id=>/flash/.test(id)&&!/lite/.test(id))||'';
  return out;
 }
 async function pickModel(){const v=$('#model').value;if(v!=='auto')return v;if(!autoModel)await loadModels();if(!autoModel)throw {msg:'No Gemini model that can read photos is available for this key.'};return autoModel}
@@ -579,7 +580,7 @@ function soundSummary(){
 }
 async function readBody(shot,withSound){
  const out=$('#bodyReason');
- if(!apiKey){out.textContent='Add your free Gemini API key under “Set up body language reading” and Gemini will read your cat’s body language too.';return}
+ if(!apiKey){out.textContent='Add your Gemini API key under “Set up body language reading” and Gemini will read your cat’s body language too.';return}
  if(looking||Date.now()-lastLook<2500)return;
  looking=true;lastLook=Date.now();$('#looking').hidden=false;out.textContent='Gemini is looking at the photo…';
  const img=$('#shot');img.src=shot;img.hidden=false;
@@ -595,9 +596,13 @@ Signs of fear or aggression (flattened or sideways ears, puffed tail, arched bac
 If no cat is visible, set cat_visible to false and meaning to "unknown", and say so in "reason".`;
  try{
   const c=await getClient(),model=await pickModel();
-  const r=await c.models.generateContent({model,
+  const ask=m=>c.models.generateContent({model:m,
    contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:shot.split(',')[1]}},{text:prompt}]}],
-   config:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,maxOutputTokens:4000}});
+   config:{responseMimeType:'application/json',responseJsonSchema:SCHEMA,maxOutputTokens:8000}});
+  let r,used=model;
+  try{r=await ask(model)}
+  catch(e){if($('#model').value==='auto'&&/pro/.test(model)&&flashModel&&(e?.status===429||e?.status===403)){used=flashModel;r=await ask(flashModel)}else throw e}
+  usedNote=used!==model?` (${model} isn’t available on this key’s plan, so ${used} was used.)`:'';
   if(r.promptFeedback?.blockReason)throw {msg:'Gemini declined to read this photo. Try another angle.'};
   const fin=r.candidates?.[0]?.finishReason;
   if(fin==='MAX_TOKENS')throw {msg:'Gemini’s answer was cut off. Try again.'};
@@ -615,7 +620,7 @@ If no cat is visible, set cat_visible to false and meaning to "unknown", and say
 function showBody(j,withSound){
  const nm=CATS.find(c=>c.id===j.meaning);
  $('#bodyTitle').textContent=j.cat_visible?(nm?`Body language says: ${nm.name.toLowerCase()}`:'Body language: unclear'):'No cat in view';
- $('#bodyReason').textContent=String(j.reason||'');
+ $('#bodyReason').textContent=String(j.reason||'')+usedNote;
  const dl=$('#bodyCues');dl.replaceChildren();
  for(const [k,lab] of [['ears','Ears'],['eyes','Eyes'],['tail','Tail'],['posture','Posture'],['confidence','Confidence']]){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=lab;dd.textContent=String(j[k]??'');dl.append(dt,dd);

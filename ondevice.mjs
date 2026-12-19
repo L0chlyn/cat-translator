@@ -54,10 +54,17 @@ export function load(onProgress = () => {}) {
 }
 
 // How cat-like is this sound? Returns the strongest cat class and the overall top class.
+// Quiet sounds are boosted to a standard loudness first, and short ones padded to the
+// model's one-second window, so a meow from across the room is judged like a close one.
 export function hearSound(samples, sampleRate) {
   if (!audio) return null;
+  let pk = 0, e = 0;
+  for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]); if (v > pk) pk = v; e += v * v; }
+  const n = Math.max(samples.length, Math.round(sampleRate * 1.0)), x = new Float32Array(n), off = (n - samples.length) >> 1;
+  const g = pk > 1e-5 ? Math.min(0.5 / pk, 200) : 1;
+  for (let i = 0; i < samples.length; i++) x[off + i] = samples[i] * g;
   const best = {};
-  for (const r of audio.classify(samples, sampleRate)) {
+  for (const r of audio.classify(x, sampleRate)) {
     for (const c of r.classifications?.[0]?.categories || []) {
       best[c.categoryName] = Math.max(best[c.categoryName] || 0, c.score);
     }

@@ -55,7 +55,8 @@ svg.cat{display:block;width:min(100%,360px);height:auto;margin:0 auto}
 .drop span{color:var(--soft);font-size:15px}
 .listen{width:100%;min-height:64px;font:600 22px Fredoka,sans-serif;background:var(--cat);color:#fff;border-color:var(--cat)}
 .listen[aria-pressed=true]{background:var(--pink);border-color:var(--pink)}
-.meter{height:10px;border-radius:5px;background:var(--panel);margin-top:12px;overflow:hidden}
+.meter{position:relative;height:10px;border-radius:5px;background:var(--panel);margin-top:12px;overflow:hidden}
+#lvlMark{position:absolute;top:0;bottom:0;width:3px;background:var(--ink);opacity:.5;left:0}
 #lvl{height:100%;width:0;background:var(--hero);border-radius:5px}
 #lvl.hot{background:var(--pink)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;margin-top:6px;cursor:pointer}
@@ -171,12 +172,13 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
    </div>
    <div class="ctl">
     <button type="button" class="listen" id="listen" aria-pressed="false">Start listening</button>
-    <div class="meter" aria-hidden="true"><div id="lvl"></div></div>
+    <div class="meter" aria-hidden="true"><div id="lvl"></div><i id="lvlMark"></i></div>
     <p class="note" id="liveMsg">Hold your phone near your cat. Each sound is translated as soon as it ends.</p>
     <label class="chk" for="useCam"><input type="checkbox" id="useCam" checked> Use the camera to read body language</label>
     <label class="chk" for="autoSpeak"><input type="checkbox" id="autoSpeak"> Say each translation out loud</label>
     <label class="chk" for="onDevice"><input type="checkbox" id="onDevice" checked> Learn on this phone</label>
     <label class="chk" for="catOnly"><input type="checkbox" id="catOnly" checked> Only react to cat sounds</label>
+    <label class="fld" for="sens">How closely to listen<select id="sens"><option value="highest">Highest: hears very quiet meows</option><option value="high" selected>High</option><option value="normal">Normal: only loud, close sounds</option></select></label>
     <label class="fld" for="askMode">Ask Gemini<select id="askMode"><option value="always">Every time: teaches the phone fastest</option><option value="unsure">Only when the phone is unsure</option><option value="never">Never: phone only</option></select></label>
     <p class="note" id="odMsg"></p>
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
@@ -279,7 +281,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 <a id="upd" hidden href="https://github.com/L0chlyn/cat-translator/releases/latest/download/cat-translator.apk">A new version of the app is ready. Tap to download it, then open the file to update.</a>
 <script>
 {
-const BUILD='10';
+const BUILD='11';
 /* Running inside the Android app? Then native plugins are reachable through the Capacitor bridge. */
 const NATIVE=!!window.Capacitor?.isNativePlatform?.();
 const nat=(plugin,method,opts={})=>window.Capacitor.nativePromise(plugin,method,opts);
@@ -521,6 +523,47 @@ if(hasSynth)$('#speak').hidden=false;
 $('#speak').addEventListener('click',()=>{if(cur)say(cur.line)});
 
 /* ---------- live listening ---------- */
+// Sensitivity: k × room noise or abs (whichever is higher) starts a recording;
+// cat is the lowest cat score from the phone's sound model that still counts as a cat;
+// scan is the score at which the model alone starts a recording, however quiet the sound.
+const SENS={highest:{k:2,abs:0.0015,cat:0.03,scan:0.15},high:{k:2.5,abs:0.003,cat:0.06,scan:0.25},normal:{k:4,abs:0.008,cat:0.1,scan:0.5}};
+const sensNow=()=>SENS[$('#sens').value]||SENS.high;
+function makeTrigger(sr){
+ const preN=Math.round(sr*0.3),keepN=Math.round(sr*1.2),win=Math.round(sr*1.0);
+ let ring=[],ringLen=0,rec=null,recLen=0,quiet=0,floor=null,since=0,hint=0;
+ const join=(bs,len)=>{const c=new Float32Array(len);let o=0;for(const b of bs){if(o>=len)break;c.set(b.subarray(0,Math.min(b.length,len-o)),o);o+=b.length}return c};
+ const tail=n=>{const c=new Float32Array(Math.min(n,ringLen));let o=c.length;for(let i=ring.length-1;i>=0&&o>0;i--){const b=ring[i],k=Math.min(b.length,o);c.set(b.subarray(b.length-k),o-k);o-=k}return c};
+ const t={floor:0.002,level:0,get recording(){return !!rec},
+  catHeard(score){hint=Math.max(hint,score)},
+  // Feed one block of audio. Returns {start:'loud'|'cat'} when a recording begins, {clip} when one ends.
+  push(ch,busy,scan){
+   const s=sensNow();let e=0;for(let i=0;i<ch.length;i++)e+=ch[i]*ch[i];const r=Math.sqrt(e/ch.length);t.level=r;
+   if(floor===null)floor=Math.max(r,0.0005);
+   if(!rec){
+    floor=r<floor?floor*0.6+r*0.4:floor*0.99+r*0.01;floor=Math.max(floor,0.0005);t.floor=floor;
+    ring.push(ch);ringLen+=ch.length;while(ring.length>1&&ringLen-ring[0].length>=keepN){ringLen-=ring[0].length;ring.shift()}
+    let go=null;
+    if(!busy&&r>Math.max(floor*s.k,s.abs))go='loud';
+    else if(!busy&&scan){
+     since+=ch.length;
+     if(since>=sr*0.4&&ringLen>=win){since=0;const v=scan(tail(win));if(typeof v==='number')hint=Math.max(hint,v)}
+     if(hint>=s.scan)go='cat';
+    }
+    if(busy)hint=0;
+    if(go){hint=0;since=0;const pre=go==='cat'?ring:(()=>{const c=tail(preN);return [c]})();rec=[...pre];recLen=rec.reduce((n,b)=>n+b.length,0);ring=[];ringLen=0;quiet=0;return {start:go}}
+    return null;
+   }
+   rec.push(ch);recLen+=ch.length;
+   quiet=r<Math.max(floor*Math.max(s.k*0.55,1.6),s.abs*0.66)?quiet+ch.length:0; // must sit clearly above room noise, or a recording never ends
+   if(quiet>sr*0.6||recLen>sr*8){const len=Math.min(recLen,recLen-quiet+Math.round(sr*0.1)),c=join(rec,Math.max(len,1));rec=null;quiet=0;return {clip:c}}
+   return null;
+  }};
+ return t;
+}
+const catGate=cs=>({ok:!cs||cs.cat>=sensNow().cat});
+// test hooks (used by the automated checks; harmless otherwise)
+window.__ct={segmentAll(x,sr,scanFn){const t=makeTrigger(sr),out=[];for(let o=0;o+2048<=x.length;o+=2048){const r=t.push(x.slice(o,o+2048),false,scanFn);if(r?.clip&&r.clip.length>=sr*0.12)out.push(r.clip)}return out},gate:catGate};
+
 const inClaude=()=>{try{return window.self!==window.top}catch(e){return true}};
 let live=null,wake=null,liveShot=null,cam=null;
 async function startLive(){
@@ -531,25 +574,18 @@ async function startLive(){
  catch(e){$('#liveMsg').textContent=inClaude()?'Pages shown inside Claude can’t use the microphone. Open the phone version of this page in your browser to listen live.':'Microphone access was blocked. Allow it for this site in your browser settings, then try again.';return}
  const src=c.createMediaStreamSource(stream),sp=c.createScriptProcessor(2048,1,1),mute=c.createGain();mute.gain.value=0;
  src.connect(sp);sp.connect(mute).connect(c.destination);
- const sr=c.sampleRate,preN=Math.round(sr*0.25);
- let ring=[],rec=null,recLen=0,quiet=0,floor=null,shown=0;
+ const sr=c.sampleRate,trig=makeTrigger(sr);let shown=0,scanning=false;
+ // Twice a second, the phone's sound model checks the last second for a cat, off the audio thread.
+ const scan=samples=>{if(scanning||!OD?.ready()||!$('#onDevice').checked)return;scanning=true;setTimeout(()=>{try{const cs=OD.hearSound(samples,sr);if(cs)trig.catHeard(cs.cat)}catch(e){}scanning=false},0)};
  sp.onaudioprocess=e=>{
   const ch=new Float32Array(e.inputBuffer.getChannelData(0));
-  let s=0;for(let i=0;i<ch.length;i++)s+=ch[i]*ch[i];const r=Math.sqrt(s/ch.length);
-  shown=Math.max(r,shown*0.85);
-  if(floor===null)floor=Math.max(r,0.002);
-  const busy=performance.now()<busyUntil;
-  if(!rec){
-   floor=r<floor?floor*0.6+r*0.4:floor*0.99+r*0.01;floor=Math.max(floor,0.002);
-   ring.push(ch);while(ring.length>1&&(ring.length-1)*ch.length>preN)ring.shift();
-   if(!busy&&r>Math.max(floor*4,0.012)){rec=ring;recLen=ring.reduce((n,b)=>n+b.length,0);ring=[];quiet=0;liveShot=null;setTimeout(()=>{liveShot=grab()},300);$('#liveMsg').textContent='Hearing something…';$('#lvl').classList.add('hot')}
-  }else{
-   rec.push(ch);recLen+=ch.length;
-   quiet=r<Math.max(floor*2.2,0.008)?quiet+ch.length:0;
-   if(quiet>sr*0.6||recLen>sr*8){const chunks=rec;rec=null;$('#lvl').classList.remove('hot');finish(chunks,recLen-quiet+Math.round(sr*0.1),sr)}
-  }
+  const res=trig.push(ch,performance.now()<busyUntil,scan);
+  shown=Math.max(trig.level,shown*0.85);
+  if(res?.start){liveShot=null;setTimeout(()=>{liveShot=grab()},300);$('#liveMsg').textContent=res.start==='cat'?'That sounds like a cat…':'Hearing something…';$('#lvl').classList.add('hot')}
+  if(res?.clip){$('#lvl').classList.remove('hot');finish([res.clip],res.clip.length,sr)}
  };
- const tick=()=>{if(!live)return;$('#lvl').style.width=Math.min(100,Math.sqrt(shown)*220)+'%';requestAnimationFrame(tick)};
+ const bar=v=>Math.min(100,Math.sqrt(v)*220);
+ const tick=()=>{if(!live)return;$('#lvl').style.width=bar(shown)+'%';const s=sensNow();$('#lvlMark').style.left=bar(Math.max(trig.floor*s.k,s.abs))+'%';requestAnimationFrame(tick)};
  live={stream,sp,src};requestAnimationFrame(tick);
  loadOD();
  if($('#useCam').checked)await startCam();
@@ -562,7 +598,7 @@ function stopLive(){
  stopCam();
  if(!live)return;live.stream.getTracks().forEach(t=>t.stop());live.sp.disconnect();live.src.disconnect();live=null;
  try{wake?.release()}catch(e){}wake=null;if(NATIVE)nat('KeepAwake','allowSleep').catch(()=>{});
- $('#lvl').style.width='0';$('#lvl').classList.remove('hot');
+ $('#lvl').style.width='0';$('#lvlMark').style.left='0';$('#lvl').classList.remove('hot');
  $('#listen').textContent='Start listening';$('#listen').setAttribute('aria-pressed','false');$('#scene').classList.remove('ears');
  $('#liveMsg').textContent='Stopped. Tap to listen again.';
 }
@@ -573,7 +609,7 @@ async function finish(chunks,len,sr){
  for(const c of chunks){if(o>=len)break;d.set(c.subarray(0,Math.min(c.length,len-o)),o);o+=c.length}
  let cs=null;
  if(OD?.ready()){try{cs=OD.hearSound(d,sr)}catch(e){}}
- if(cs&&$('#catOnly').checked&&cs.cat<0.1){liveShot=null;$('#liveMsg').textContent=`Heard ${cs.top.toLowerCase()}, not a cat, so I ignored it. Still listening…`;return}
+ if(cs&&$('#catOnly').checked&&!catGate(cs).ok){liveShot=null;$('#liveMsg').textContent=`Heard ${cs.top.toLowerCase()}, not a cat, so I ignored it. Still listening…`;return}
  await run(b,'Heard live',liveShot,cs);liveShot=null;
  if(live)$('#liveMsg').textContent='Listening. Waiting for the next sound…';
 }
@@ -727,6 +763,8 @@ function showBody(j,withSound,pred){
 /* ---------- on-device learning ---------- */
 let OD=null,looks=[],curLook=null,odLoading=null;
 const AGK='catTranslator.agree',ASKK='catTranslator.askMode';
+if(ls.get('catTranslator.sens'))$('#sens').value=ls.get('catTranslator.sens');
+$('#sens').addEventListener('change',()=>ls.set('catTranslator.sens',$('#sens').value));
 if(ls.get(ASKK))$('#askMode').value=ls.get(ASKK);
 $('#askMode').addEventListener('change',()=>ls.set(ASKK,$('#askMode').value));
 function loadOD(){

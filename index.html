@@ -179,6 +179,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
     <label class="chk" for="onDevice"><input type="checkbox" id="onDevice" checked> Learn on this phone</label>
     <label class="chk" for="catOnly"><input type="checkbox" id="catOnly" checked> Only react to cat sounds</label>
     <label class="fld" for="sens">How closely to listen<select id="sens"><option value="highest">Highest: hears very quiet meows</option><option value="high" selected>High</option><option value="normal">Normal: only loud, close sounds</option></select></label>
+    <label class="fld" for="bodyW">How much body language counts: <span id="bodyWTxt">65%</span><input type="range" id="bodyW" min="30" max="90" step="5" value="65" style="padding:0;min-height:36px;accent-color:var(--pink);border:0;background:none"></label>
     <label class="fld" for="askMode">Ask Gemini<select id="askMode"><option value="always">Every time: teaches the phone fastest</option><option value="unsure">Only when the phone is unsure</option><option value="never">Never: phone only</option></select></label>
     <p class="note" id="odMsg"></p>
     <div class="row"><button type="button" id="lookNow" hidden>Read body language now</button></div>
@@ -281,7 +282,7 @@ ul.cues{margin:12px 0 0;padding-left:20px}ul.cues li{margin:4px 0}
 <a id="upd" hidden href="https://github.com/L0chlyn/cat-translator/releases/latest/download/cat-translator.apk">A new version of the app is ready. Tap to download it, then open the file to update.</a>
 <script>
 {
-const BUILD='11';
+const BUILD='12';
 /* Running inside the Android app? Then native plugins are reachable through the Capacitor bridge. */
 const NATIVE=!!window.Capacitor?.isNativePlatform?.();
 const nat=(plugin,method,opts={})=>window.Capacitor.nativePromise(plugin,method,opts);
@@ -403,13 +404,13 @@ function lineFor(id){
 /* ---------- rendering ---------- */
 function show(){
  if(!cur){$('#bars').innerHTML='';return}
- const {a,res}=cur,ranked=CATS.map(c=>({...c,v:res.p[c.id]})).sort((p,q)=>q.v-p.v),top=ranked[0];
+ const {a}=cur,res=cur.mix||cur.res,ranked=CATS.map(c=>({...c,v:res.p[c.id]})).sort((p,q)=>q.v-p.v),top=ranked[0];
  if(!cur.line||cur.top!==top.id){cur.top=top.id;cur.line=lineFor(top.id)}
  $('#bubble').firstChild.textContent=cur.line;
  $('#bubbleSub').textContent=`${top.name}: ${top.gist} · ${Math.round(top.v*100)}% match`;
- $('#meanTitle').textContent=`Most likely: ${top.name.toLowerCase()}`;
+ $('#meanTitle').textContent=`Most likely: ${top.name.toLowerCase()}`+(cur.mix?' (sound + body language)':'');
  $('#bars').innerHTML=ranked.map((c,i)=>`<div class="bar${i?'':' top1'}"><div><b>${c.name}</b><i>${c.gist}</i></div><div class="track"><div class="fill" style="width:${(c.v*100).toFixed(1)}%"></div></div><span class="pct">${Math.round(c.v*100)}%</span></div>`).join('');
- $('#basis').textContent=(res.w?`Blends the sound’s shape with ${examples.length} sounds you’ve labelled for ${catName()}.`:'Based on the sound’s shape alone. Label a few sounds below to personalise it.')+(ctx.size?` Adjusted for: ${[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')}.`:'');
+ $('#basis').textContent=(cur.mix?`Body language counts for ${Math.round(cur.mix.w*100)}% here and the sound for ${100-Math.round(cur.mix.w*100)}%. `:'')+(cur.res.w?`Blends the sound’s shape with ${examples.length} sounds you’ve labelled for ${catName()}.`:'The sound reading is based on its shape alone. Label a few sounds below to personalise it.')+(ctx.size?` Adjusted for: ${[...ctx].map(c=>CTX.find(x=>x.id===c).name.toLowerCase()).join(', ')}.`:'');
  const cues=[`Lasted ${a.T.toFixed(1)} s in ${a.n} call${a.n>1?'s':''}.`];
  if(a.cs)cues.push(a.cs.cat>0.1?`The phone’s sound model hears a cat: ${a.cs.kind.toLowerCase()} (${Math.round(a.cs.cat*100)}%).`:`The phone’s sound model isn’t sure this is a cat (top guess: ${a.cs.top.toLowerCase()}).`);
  if(a.vr>0.35&&a.f0){const sl=a.slope>1.5?`rose by ${a.slope.toFixed(0)} semitones, which is common in requests`:a.slope<-1.5?`fell by ${(-a.slope).toFixed(0)} semitones, which is common when a cat is uneasy`:'stayed fairly level';cues.push(`Clear pitch around ${Math.round(a.f0)} Hz that ${sl}.`)}
@@ -687,7 +688,23 @@ const SCHEMA={type:'object',additionalProperties:false,
  required:['cat_visible','ears','eyes','tail','posture','meaning','confidence','translation','reason'],
  properties:{cat_visible:{type:'boolean'},ears:{type:'string'},eyes:{type:'string'},tail:{type:'string'},posture:{type:'string'},
   meaning:{type:'string',enum:[...CATS.map(c=>c.id),'unknown']},confidence:{type:'string',enum:['low','medium','high']},
-  translation:{type:'string'},reason:{type:'string'}}};
+  translation:{type:'string'},reason:{type:'string'},
+  body_scores:{type:'object',additionalProperties:false,required:CATS.map(c=>c.id),properties:Object.fromEntries(CATS.map(c=>[c.id,{type:'number'}]))}}};
+SCHEMA.required.push('body_scores');
+/* Blend the sound reading with the body-language reading. The slider sets body language's
+   share; a less certain body reading counts for less. */
+const bodyW=()=>(+$('#bodyW').value||65)/100;
+function blend(bodyP,conf){
+ const w=bodyW()*({high:1,medium:0.85,low:0.6}[conf]||0.85);
+ let sb=0;for(const c of CATS)sb+=Math.max(0,bodyP[c.id]||0);
+ const p={};for(const c of CATS)p[c.id]=(1-w)*cur.res.p[c.id]+w*(sb?Math.max(0,bodyP[c.id]||0)/sb:1/CATS.length);
+ const top=Object.entries(p).sort((a,b)=>b[1]-a[1])[0][0];
+ return {p,w,top};
+}
+function showMix(mix,line,by){
+ cur.mix=mix;cur.top=mix.top;cur.line=line;show();
+ $('#bubbleSub').textContent=`Sound ${100-Math.round(mix.w*100)}% + body language ${Math.round(mix.w*100)}% · ${CATS.find(c=>c.id===mix.top).name} · ${by}`;
+}
 function soundSummary(){
  if(!cur)return 'No sound was captured.';
  const top=CATS.map(c=>[c,cur.res.p[c.id]]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([c,v])=>`${c.name} ${Math.round(v*100)}%`).join(', ');
@@ -709,7 +726,8 @@ async function readBody(shot,withSound){
 Sound analysis from the app: ${withSound?soundSummary():'none'}
 Situation the owner selected: ${ctxNames}. Cat's name: ${catName()}.
 Describe what you can actually see of the ears, eyes, tail and posture, each as a short phrase of at most 8 words, or "not visible".
-Then combine body language with the sound to pick the most likely meaning: hello (greeting), want (asking for something), insist (repeating a demand), unhappy (complaint, unease or stress), purr (content or self-soothing), chirp (excited, interested in prey), hiss (defensive, back off).
+"body_scores" rates, from 0 to 1, how well the body language ALONE (ignore the sound) fits each meaning below.
+Then combine body language with the sound to pick the most likely meaning, giving body language about ${Math.round(bodyW()*100)}% of the weight and the sound about ${100-Math.round(bodyW()*100)}%: hello (greeting), want (asking for something), insist (repeating a demand), unhappy (complaint, unease or stress), purr (content or self-soothing), chirp (excited, interested in prey), hiss (defensive, back off).
 Signs of fear or aggression (flattened or sideways ears, puffed tail, arched back, very wide pupils, crouching) outweigh the sound. A relaxed body with a rising meow is usually a friendly request.
 "translation" is one short first-person line in the cat's voice, warm and a little funny, under 15 words.
 "reason" is one plain sentence naming the cues that decided it.
@@ -750,11 +768,17 @@ function showBody(j,withSound,pred){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=lab;dd.textContent=String(j[k]??'');dl.append(dt,dd);
  }
  if(!j.cat_visible||!nm){if(withSound&&$('#autoSpeak').checked&&cur)say(cur.line);return}
- const line=String(j.translation||'').slice(0,160);
- $('#bubble').firstChild.textContent=line;
- $('#bubbleSub').textContent=`${withSound?'Sound + body language':'Body language'} · ${nm.name} · ${j.confidence} confidence`;
- if(cur&&withSound){cur.line=line;cur.top=nm.id}
- hist.unshift({line,src:withSound?'Heard + seen':'Seen',cat:nm.name,time:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})});
+ let line=String(j.translation||'').slice(0,160),shown=nm;
+ if(cur&&withSound){
+  const bp=j.body_scores&&typeof j.body_scores==='object'?j.body_scores:Object.fromEntries(CATS.map(c=>[c.id,c.id===j.meaning?1:0.05]));
+  const mix=blend(bp,j.confidence);
+  if(mix.top!==j.meaning)line=lineFor(mix.top);
+  shown=CATS.find(c=>c.id===mix.top);showMix(mix,line,`Gemini, ${j.confidence} confidence`);
+ }else{
+  $('#bubble').firstChild.textContent=line;
+  $('#bubbleSub').textContent=`Body language · ${nm.name} · ${j.confidence} confidence`;
+ }
+ hist.unshift({line,src:withSound?'Heard + seen':'Seen',cat:shown.name,time:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})});
  if(withSound&&hist[1]&&hist[1].src==='Heard live')hist.splice(1,1);
  renderHist();
  if($('#autoSpeak').checked)say(line);
@@ -763,6 +787,9 @@ function showBody(j,withSound,pred){
 /* ---------- on-device learning ---------- */
 let OD=null,looks=[],curLook=null,odLoading=null;
 const AGK='catTranslator.agree',ASKK='catTranslator.askMode';
+const bwTxt=()=>$('#bodyWTxt').textContent=`${$('#bodyW').value}%, sound ${100-$('#bodyW').value}%`;
+if(ls.get('catTranslator.bodyW'))$('#bodyW').value=ls.get('catTranslator.bodyW');bwTxt();
+$('#bodyW').addEventListener('input',()=>{bwTxt();ls.set('catTranslator.bodyW',$('#bodyW').value)});
 if(ls.get('catTranslator.sens'))$('#sens').value=ls.get('catTranslator.sens');
 $('#sens').addEventListener('change',()=>ls.set('catTranslator.sens',$('#sens').value));
 if(ls.get(ASKK))$('#askMode').value=ls.get(ASKK);
@@ -818,12 +845,11 @@ function phoneOnly(view,pred,withSound){
  $('#bodyTitle').textContent=`Your phone thinks: ${nm.name.toLowerCase()}`;
  out.textContent=`This came from the model on your phone, which is ${Math.round(pred.conf*100)}% sure after learning ${pred.n} photos. Nothing was sent anywhere.`;
  for(const [k,v] of [['Mood',nm.gist],['Confidence',Math.round(pred.conf*100)+'%'],['Read by','This phone']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;dl.append(dt,dd)}
- let top=pred.top;
- if(withSound&&cur){const m={};for(const c of CATS)m[c.id]=0.5*cur.res.p[c.id]+0.5*(pred.p[c.id]||0);top=Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]}
+ let top=pred.top,mix=null;
+ if(withSound&&cur){mix=blend(pred.p,pred.conf>=0.7?'high':pred.conf>=0.5?'medium':'low');top=mix.top}
  const t=CATS.find(c=>c.id===top),line=lineFor(top);
- $('#bubble').firstChild.textContent=line;
- $('#bubbleSub').textContent=`${withSound?'Sound + body language':'Body language'} · ${t.name} · read on this phone`;
- if(cur&&withSound){cur.line=line;cur.top=top}
+ if(mix)showMix(mix,line,'read on this phone');
+ else{$('#bubble').firstChild.textContent=line;$('#bubbleSub').textContent=`Body language · ${t.name} · read on this phone`}
  hist.unshift({line,src:withSound?'Heard + seen (phone)':'Seen (phone)',cat:t.name,time:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})});
  if(withSound&&hist[1]&&hist[1].src==='Heard live')hist.splice(1,1);
  renderHist();speak(line);
